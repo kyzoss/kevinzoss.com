@@ -69,7 +69,8 @@ test("forged, tampered and expired cookies fail", () => {
   assert.ok(!auth.isAuthed(req(`${name}=${exp}.${"0".repeat(64)}`)));
   assert.ok(!auth.isAuthed(req(`${name}=garbage`)));
   assert.ok(!auth.isAuthed({ headers: {} }));
-  assert.ok(!auth.isAuthed(req(good), Date.now() + 31 * 86400 * 1000));
+  assert.ok(auth.isAuthed(req(good), Date.now() + 364 * 86400 * 1000), "a session lasts a year");
+  assert.ok(!auth.isAuthed(req(good), Date.now() + 366 * 86400 * 1000));
 });
 
 test("changing the passcode signs everyone out", () => {
