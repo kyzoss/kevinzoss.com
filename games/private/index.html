@@ -74,6 +74,7 @@
       </div>
       <button class="share" id="share" type="button" data-invite="{{INVITE_URL}}"><span class="gt-e" aria-hidden="true">&#128279;</span><span><b>Invite someone</b><small>Share the link, it opens straight into the room</small></span></button>
       <p class="copied" id="copied" role="status" aria-live="polite"></p>
+      <p class="offline" id="offline" role="status" aria-live="polite"></p>
       <div class="foot"><button id="out" type="button">Lock the room</button></div>
     </div>
   </main>
@@ -88,6 +89,18 @@
     try { await navigator.clipboard.writeText(url); copied.textContent = "Link copied: " + url; }
     catch { copied.textContent = url; }
   };
+  const off = document.getElementById("offline");
+  if ("serviceWorker" in navigator) {
+    if (!navigator.onLine) off.textContent = "Offline. Playing from the games saved on this device.";
+    navigator.serviceWorker.addEventListener("message", (e) => {
+      if (!e.data || e.data.type !== "synced") return;
+      off.textContent = e.data.ok ? "Ready offline: every game is saved on this device."
+        : e.data.reason === "signed_out" ? "" : "Saving games for offline play did not finish. It will try again next time.";
+    });
+    navigator.serviceWorker.register("/sw.js").then(() => navigator.serviceWorker.ready).then((reg) => {
+      if (navigator.onLine && reg.active) { off.textContent = "Saving games for offline play..."; reg.active.postMessage({ type: "sync" }); }
+    }).catch(() => {});
+  }
   document.getElementById("out").onclick = () =>
     fetch("/api/unlock", { method: "DELETE" }).finally(() => location.replace("/"));
 </script>

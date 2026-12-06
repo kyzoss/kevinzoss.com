@@ -11,6 +11,7 @@ function createServer() {
   const g = require("./api/g");
   const admin = require("./api/admin");
   const health = require("./api/health");
+  const offline = require("./api/offline");
   const vine = require("./api/vine");
   const wrap = (res) => {
     res.status = (c) => { res.statusCode = c; return res; };
@@ -23,7 +24,7 @@ function createServer() {
   return http.createServer((req, res) => {
     wrap(res);
     const url = new URL(req.url, "http://localhost");
-    const apis = { "/api/unlock": unlock, "/api/g": g, "/api/admin": admin, "/api/health": health, "/api/vine": vine };
+    const apis = { "/api/unlock": unlock, "/api/g": g, "/api/admin": admin, "/api/health": health, "/api/offline": offline, "/api/vine": vine };
     if (apis[url.pathname]) return collect(req, (body) => {
       req.body = body; req.query = Object.fromEntries(url.searchParams);
       Promise.resolve(apis[url.pathname](req, res)).catch((e) => { res.statusCode = 500; res.end(String(e)); });
@@ -41,7 +42,7 @@ function createServer() {
     if (!file.startsWith(path.join(__dirname, "public")) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
       res.statusCode = 404; return res.end("Not found");
     }
-    const types = { ".html": "text/html", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+    const types = { ".html": "text/html", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain", ".png": "image/png", ".js": "text/javascript", ".webmanifest": "application/manifest+json" };
     res.setHeader("Content-Type", types[path.extname(file)] || "application/octet-stream");
     fs.createReadStream(file).pipe(res);
   });

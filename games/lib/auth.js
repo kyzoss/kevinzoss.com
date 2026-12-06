@@ -8,7 +8,7 @@
 const crypto = require("node:crypto");
 
 const COOKIE = "kz_games";
-const TTL_SECONDS = 60 * 60 * 24 * 30;
+const TTL_SECONDS = 60 * 60 * 24 * 365;
 
 const sha = (s) => crypto.createHash("sha256").update(String(s)).digest();
 

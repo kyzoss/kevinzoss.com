@@ -48,6 +48,7 @@
   </main>
 </div>
 <script>
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
   const f = document.getElementById("f"), code = document.getElementById("code"),
         go = document.getElementById("go"), msg = document.getElementById("msg");
   const enter = () => location.replace("/play/");
