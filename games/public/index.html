@@ -40,8 +40,8 @@
     <form class="actions" id="f" autocomplete="off">
       <p class="eyebrow" style="text-align:center">Members only</p>
       <p class="lede">A small room of games for the table. Enter the passcode to come in.</p>
-      <input class="field" id="code" type="password" name="code" placeholder="Passcode" aria-label="Passcode"
-             autocapitalize="off" autocorrect="off" spellcheck="false" required autofocus />
+      <input class="field" id="code" type="text" name="code" placeholder="Passcode" aria-label="Passcode"
+             autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" required />
       <button class="btn" id="go" type="submit">Enter</button>
       <p class="msg" id="msg" role="status" aria-live="polite"></p>
     </form>
@@ -52,6 +52,7 @@
   const f = document.getElementById("f"), code = document.getElementById("code"),
         go = document.getElementById("go"), msg = document.getElementById("msg");
   const enter = () => location.replace("/play/");
+  if (!matchMedia("(pointer: coarse)").matches) code.focus();
   const fromPath = /^\/join\/([^/?#]+)/.exec(location.pathname);
   const join = new URLSearchParams(location.search).get("join") || (fromPath ? decodeURIComponent(fromPath[1]) : null);
   const tryCode = async (value) => {

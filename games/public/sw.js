@@ -1,7 +1,7 @@
 // Offline play. Keeps every game and the site shell on the phone after one
 // visit while signed in, then serves them when there is no connection.
 // Online, pages come from the network first so updates show up right away.
-const SHELL = "kz-shell-v1";
+const SHELL = "kz-shell-v2";
 const GAMES = "kz-games";
 const SHELL_FILES = [
   "/", "/home.css?v=3", "/hero.svg", "/icon.svg", "/manifest.webmanifest",
