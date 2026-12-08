@@ -1,10 +1,10 @@
-import * as S from "./store.js?v=2ca65803";
-import * as SC from "./scoring.js?v=2ca65803";
-import { TEAMS, teamLogo, logoAttrs, teamColor, teamName } from "./teams.js?v=2ca65803";
-import { fetchWeek } from "./espn.js?v=2ca65803";
+import * as S from "./store.js?v=551ee1b2";
+import * as SC from "./scoring.js?v=551ee1b2";
+import { TEAMS, teamLogo, logoAttrs, teamColor, teamName } from "./teams.js?v=551ee1b2";
+import { fetchWeek } from "./espn.js?v=551ee1b2";
 import * as BR from "./browns.js?v=dev";
-import { fetchSpreads } from "./odds.js?v=2ca65803";
-import { esc, fmtKick, fmtDayHeading, dayKey, fmtRange, toast, openModal, closeModal, modalOpen, modalHead, icon } from "./ui.js?v=2ca65803";
+import { fetchSpreads } from "./odds.js?v=551ee1b2";
+import { esc, fmtKick, fmtDayHeading, dayKey, fmtRange, toast, openModal, closeModal, modalOpen, modalHead, icon } from "./ui.js?v=551ee1b2";
 
 const cfg = window.POOL_CONFIG;
 const app = document.getElementById("app");
@@ -27,9 +27,7 @@ const ui = {
 
 // ---- helpers ------------------------------------------------------------------
 function currentWeek() {
-  const start = new Date(cfg.week1Tuesday + "T00:00:00");
-  const diff = Math.floor((Date.now() - start.getTime()) / (7 * 24 * 3600 * 1000)) + 1;
-  return Math.min(Math.max(diff, 1), cfg.weeks);
+  return SC.weekAt(Date.now(), cfg);
 }
 const player = (id) => S.getState().players.find((p) => p.id === id);
 const me = () => S.getMe();
@@ -88,8 +86,10 @@ async function pullSlate(week, { lines = true, forceLines = false, quiet = false
     // nothing ever read -- which meant every score refresh wrote the whole
     // board to the Sheet. Once a minute, from every open phone, during games.
     const before = JSON.stringify(wk.games);
+    const gone = new Set(wk.dropped || []);
     for (const f of fetched) {
       const id = S.gameId(f);
+      if (gone.has(id)) continue;   // dropped by the commissioner: never put back
       let g = wk.games.find((x) => x.id === id) || wk.games.find((x) => x.espnId === f.espnId);
       if (!g) { g = { id, spread: null, manualSpread: false }; wk.games.push(g); added++; }
       g.id = id;
@@ -187,6 +187,33 @@ async function chaseStuck() {
   }
 }
 
+/**
+ * Every week whose Browns game has kicked off but whose box score never made
+ * it onto the board, not just the week on screen. Week 13 went unsettled
+ * because the box score was only ever read for the week being looked at, once
+ * per visit: a visit cut short mid-download left nothing, and from Tuesday the
+ * app shows the new week and never went back. Now every open, every return to
+ * the app and a minute's tick while it is open all ask again, until it lands.
+ */
+function unscoredBrownWeeks(state) {
+  const out = [];
+  const team = cfg.sideBet?.team || "CLE";
+  for (let w = 1; w <= cfg.weeks; w++) {
+    const wk = state.weeks?.[w];
+    const game = BR.brownsGame(state, w, team);
+    if (!wk || !game?.espnId) continue;
+    if (game.status !== "in" && !SC.isFinal(game)) continue;
+    if (Object.keys(wk.brownStats || {}).length && SC.isFinal(game) && brownSettledRead(state, w)) continue;
+    out.push(w);
+  }
+  return out;
+}
+
+function chaseBrown() {
+  if (!cfg.brownOfWeek) return;
+  for (const w of unscoredBrownWeeks(S.getState())) refreshBrownStats(w).catch(() => {});
+}
+
 async function refreshScores(week, quiet = true) {
   const out = await pullSlate(week, { lines: false, quiet });
   // Brown of the week rides along: while the Browns are playing, their box score
@@ -207,6 +234,7 @@ async function refreshScores(week, quiet = true) {
 // nothing. Both are per session and deliberately off the board: a diagnosis is
 // not pool data, and it must not sync round the table as though it were.
 const brownPulled = new Map();
+const brownFinalPulled = new Set();   // weeks read at least once since their game went final
 const brownShape = new Map();
 // When we last chased a week's unfinished scores, so opening a week does not
 // re-ask ESPN on every render.
@@ -234,18 +262,40 @@ async function refreshBrownStats(week) {
   if (!live && !SC.isFinal(game)) return;                     // nothing to read yet
   const have = Object.keys(state.weeks?.[week]?.brownStats || {}).length;
   const last = brownPulled.get(week) || 0;
-  // A finished game is read once and then left alone -- there is no further
-  // number coming -- unless it has given us nothing, which is worth retrying.
-  // A live one is read on the same minute the scores are.
-  if (!live && have && last) return;
-  if (Date.now() - last < (live ? BROWN_LIVE_MS : BROWN_IDLE_MS)) return;
+  // A finished game is read once AFTER it finished and then left alone. It
+  // used to count any read at all, so a box score last read with a minute to
+  // go stood as the final one -- a touchdown on the last drive never counted.
+  if (!live && have && brownSettledRead(state, week)) return;
+  // The first read after the final whistle is never held back by the throttle:
+  // the live read a few seconds earlier is exactly the one it must replace.
+  const firstFinal = !live && !brownFinalPulled.has(week);
+  if (!firstFinal && Date.now() - last < (live ? BROWN_LIVE_MS : BROWN_IDLE_MS)) return;
   brownPulled.set(week, Date.now());
-  const { lines, shape } = await BR.fetchGameLines(game.espnId, cfg.sideBet?.team || "CLE");
+  if (!live) brownFinalPulled.add(week);
+  let lines, shape;
+  try {
+    ({ lines, shape } = await BR.fetchGameLines(game.espnId, cfg.sideBet?.team || "CLE"));
+  } catch (e) {
+    // Say what went wrong where the commissioner can see it, and let the next
+    // chase (a minute on, or the next open) try again.
+    brownShape.set(week, `the read failed: ${e.message || e}`); render();
+    throw e;
+  }
   if (!Object.keys(lines).length) { brownShape.set(week, shape); render(); return; }
   brownShape.delete(week);
+  const final = SC.isFinal(game);
   const before = JSON.stringify(state.weeks?.[week]?.brownStats || {});
-  if (before === JSON.stringify(lines)) return;               // nothing moved
-  S.update((d) => { const wk = S.ensureWeek(d, week); wk.brownStats = lines; });
+  if (before === JSON.stringify(lines) && (!final || state.weeks?.[week]?.brownFinal)) return;   // nothing moved
+  S.update((d) => { const wk = S.ensureWeek(d, week); wk.brownStats = lines; if (final) wk.brownFinal = true; });
+}
+
+/**
+ * Has this week's box score been read since the game ended? Marked on the board
+ * so one phone's read serves all four. Weeks before last week predate the mark
+ * and are taken as read, or every phone would fetch the whole season again.
+ */
+function brownSettledRead(state, week) {
+  return Boolean(state.weeks?.[week]?.brownFinal) || week < currentWeek() - 1;
 }
 
 let pollTimer = null;
@@ -311,11 +361,21 @@ function setDupRank(team, rank) {
     const at = Math.min(Math.max(rank, 1), cap) - 1;
     next = [...without.slice(0, at), team, ...without.slice(at)].slice(0, cap);
   }
+  // A dog whose game has kicked off stays exactly where it is in your list:
+  // not added, not dropped, not moved, not pushed down by an insert above it.
+  // Otherwise Saturday's ranking could promote Thursday's winner or bury
+  // Thursday's loser -- drafting a result you already watched.
+  if (!commish()) {
+    const kicked = (t) => { const c = dups.byTeam[t]; return c && SC.hasStarted(c.game); };
+    const moved = [...new Set([...current, ...next])].find((t) => kicked(t) && current.indexOf(t) !== next.indexOf(t));
+    if (moved) return toast(`${moved} has kicked off. Its place in your list is locked, and so is everything that would move it.`, { bad: true, ms: 6000 });
+  }
   S.update((d) => {
     const wk = S.ensureWeek(d, ui.week);
     wk.dupPrefs ||= {};
-    if (next.length) wk.dupPrefs[pid] = next;
-    else delete wk.dupPrefs[pid];
+    // Stored as an empty list, not deleted: a missing key never reached the
+    // board, so clearing your last dup used to leave it drafted.
+    wk.dupPrefs[pid] = next;
   });
 }
 
@@ -332,7 +392,9 @@ function setLms(team) {
   }
   S.update((d) => {
     const wk = S.ensureWeek(d, ui.week);
-    if (team) wk.lms[pid] = team; else delete wk.lms[pid];
+    // A clear is stored as an explicit blank. Deleting the key meant the save
+    // said nothing about it, so the board kept the old pick and sent it back.
+    wk.lms[pid] = team || null;
   });
   closeModal();
 }
@@ -759,7 +821,7 @@ function renderRow(state, g, tally, dups, pid, myColor, ctx) {
   } else {
     const rank = ctx.myPrefs.indexOf(dogAbbr) + 1;   // 0 when unranked
     const owner = Object.entries(dups.assigned).find(([, t]) => t === dogAbbr)?.[0];
-    const disabled = ctx.dupLocked || !pid || (started && !rank);
+    const disabled = ctx.dupLocked || !pid || (started && !commish());
     const opts = [`<option value="0"${rank ? "" : " selected"}>—</option>`]
       .concat(Array.from({ length: ctx.pos }, (_, i) => i + 1).map((n) =>
         `<option value="${n}"${n === rank ? " selected" : ""}>${n}</option>`))
@@ -823,7 +885,7 @@ function renderBrown(state, week) {
           ? (pts != null ? `${fmtPts(pts)} point${pts === 1 ? "" : "s"}${live ? " · live" : ""}` : locked ? "playing" : "locked in")
           : bye ? "Bye week" : (canEdit ? "Tap to choose" : "No pick")}</div></div>
       </button>
-      <div style="display:grid;gap:4px;justify-items:end">${won ? `<span class="badge badge--money">${SC.money(won)}</span>` : row?.winners?.includes(p.id) ? `<span class="badge badge--win">Best</span>` : ""}</div>
+      <div style="display:grid;gap:4px;justify-items:end">${won ? `<span class="badge badge--money">${SC.money(won)}</span>` : row?.leaders?.includes(p.id) ? `<span class="badge badge--win">${row.settled ? "Best" : "Leading"}</span>` : ""}</div>
     </div>`;
   }).join("");
 
@@ -1223,7 +1285,7 @@ function renderBrownHistory(state) {
     const cells = P.map((p) => {
       const s = r.picks[p.id];
       const paid = r.payouts[p.id];
-      const win = r.winners.includes(p.id);
+      const win = (r.leaders || r.winners).includes(p.id);
       const cls = ["lmst", win ? "lmst--safe" : s && s.points != null ? "lmst--out" : ""].join(" ");
       if (!s) return `<td class="${cls}">—</td>`;
       return `<td class="${cls}" title="${esc(nameFor(s.who))}${s.points != null ? `: ${fmtPts(s.points)} points` : " — not scored yet"}">
@@ -1342,7 +1404,7 @@ function renderSettings(state) {
         <p style="margin:0 0 10px;font-size:13px;color:var(--ink-soft)">${sync.enabled ? `Shared board via ${sync.via === "sheet" ? "a Google Sheet" : "Supabase"} · <b>${esc(sync.state)}</b>${sync.detail ? ` · ${esc(sync.detail)}` : ""}` : "This device only. Everyone's picks live here, like the sheet did. To put all four phones on one board, fill in the Supabase block in config.js (see README)."}</p>
         <div class="toolbar" style="margin:0">${sync.enabled ? `<button class="btn btn--sm btn--px" data-action="test-sync">Test the connection</button>` : ""}<button class="btn btn--sm btn--px btn--primary" data-action="restore">Restore picks from backup</button><button class="btn btn--sm btn--px" data-action="export">Export JSON</button><button class="btn btn--sm btn--px" data-action="import">Import JSON</button>${commish() ? `<button class="btn btn--sm btn--px btn--danger" data-action="reset">Reset season</button>` : ""}</div></div>
       <div class="card"><h4>Sources</h4><dl class="kv"><dt>Schedule & scores</dt><dd>ESPN</dd><dt>Lines</dt><dd>${cfg.oddsApiKey ? esc((cfg.oddsBooks || [])[0] || "the book") : "ESPN"}</dd><dt>Season</dt><dd>${cfg.season}</dd><dt>Week 1</dt><dd>${esc(cfg.week1Tuesday)}</dd>
-      <dt>Picks close</dt><dd>${esc(cutoffLabel(ui.week))} Sun</dd>
+      <dt>Picks close</dt><dd>${esc(cutoffLabel(ui.week))}</dd>
       <dt>Build</dt><dd>${esc(BUILD)}</dd></dl></div>
     </div></section>
   <section class="section"><div class="section__head"><h2 class="section__title">House rules</h2></div><div class="rules">
@@ -1413,6 +1475,22 @@ function lineModal(gameId) {
     <label class="field-row"><span>Points</span><input class="input" name="pts" type="number" step="0.5" min="0" value="${g.spread == null ? "" : Math.abs(g.spread)}" placeholder="3.5" inputmode="decimal"></label></div>
     <p class="mute" style="font-size:12px;margin:10px 0 0">Setting a line by hand pins it; pulls won't overwrite it.</p>
     <div class="form__actions"><button type="button" class="btn btn--ghost btn--danger btn--sm" data-action="line-clear" data-game="${g.id}">Clear line</button><button type="button" class="btn" data-action="modal-close">Cancel</button><button class="btn btn--primary" type="submit">Save line</button></div></form>`);
+}
+/**
+ * The commissioner's pencil on a game row. It was wired to a rowMenu that was
+ * never written, so tapping it threw and the score and remove options -- which
+ * the stuck-week banner points people to -- could not be reached at all.
+ */
+function rowMenu(gameId) {
+  const g = gameById(ui.week, gameId);
+  if (!g) return;
+  openModal(`${modalHead(`${g.away} @ ${g.home}`)}
+    <div class="form__actions" style="flex-direction:column;align-items:stretch;gap:8px">
+      <button type="button" class="btn" data-action="edit-line" data-game="${esc(g.id)}">Edit the line</button>
+      <button type="button" class="btn" data-action="edit-score" data-game="${esc(g.id)}">Edit the score</button>
+      <button type="button" class="btn btn--ghost btn--danger" data-action="del-game" data-game="${esc(g.id)}">Remove this game</button>
+      <button type="button" class="btn btn--ghost" data-action="modal-close">Cancel</button>
+    </div>`);
 }
 function scoreModal(gameId) {
   const g = gameById(ui.week, gameId);
@@ -1529,7 +1607,7 @@ function adjModal() {
     <div class="form__actions"><button type="button" class="btn" data-action="modal-close">Cancel</button><button class="btn btn--primary" type="submit">Add</button></div></form>`);
 }
 function importModal() {
-  openModal(`${modalHead("Import JSON")}<form data-form="import"><p class="mute" style="margin:0 0 10px;font-size:13px">Paste an export. This replaces everything on this device${S.getSync().enabled ? " and the shared board" : ""}.</p>
+  openModal(`${modalHead("Import JSON")}<form data-form="import"><p class="mute" style="margin:0 0 10px;font-size:13px">Paste an export. This replaces everything on this device${S.getSync().enabled ? ". The shared board only takes what this device has edited since, so to put picks back on the board use Restore picks from backup instead" : ""}.</p>
     <textarea class="input" name="json" placeholder='{"v":1,...}' required></textarea>
     <div class="form__actions"><button type="button" class="btn" data-action="modal-close">Cancel</button><button class="btn btn--primary" type="submit">Import</button></div></form>`);
 }
@@ -1590,7 +1668,13 @@ document.addEventListener("click", async (e) => {
     case "edit-line": lineModal(el.dataset.game); break;   // also reached from the row menu
     case "edit-score": scoreModal(el.dataset.game); break;
     case "line-clear": S.update((d) => { const g = d.weeks[ui.week].games.find((x) => x.id === el.dataset.game); if (g) { g.spread = null; g.manualSpread = false; g.book = null; } }); closeModal(); break;
-    case "del-game": if (confirm("Remove this game and everyone's picks on it?")) S.update((d) => { const wk = d.weeks[ui.week]; wk.games = wk.games.filter((g) => g.id !== el.dataset.game); for (const p of Object.values(wk.picks)) delete p[el.dataset.game]; }); break;
+    case "del-game": if (confirm("Remove this game and everyone's picks on it?")) S.update((d) => {
+      // Remembered as dropped, so the board and the next score pull agree it is
+      // gone. Taking it out of the list alone was undone by the very next save.
+      const wk = d.weeks[ui.week];
+      wk.dropped = [...new Set([...(wk.dropped || []), el.dataset.game])];
+      S.dropGames(wk);
+    }); closeModal(); break;
     case "bet-edit": {
       if (SC.betLocked(S.getState(), cfg)) return toast(`Guesses closed when the ${teamName(cfg.sideBet.team)} kicked off.`, { bad: true });
       betModal(el.dataset.id);
@@ -1644,8 +1728,8 @@ document.addEventListener("submit", (e) => {
           done++;
         }
         if (drop.size) {
-          wk.games = wk.games.filter((g) => !drop.has(g.id));
-          for (const by of Object.values(wk.picks || {})) for (const id of drop) delete by[id];
+          wk.dropped = [...new Set([...(wk.dropped || []), ...drop])];
+          S.dropGames(wk);
         }
         if (!done && !dropped) return false;
       });
@@ -1750,7 +1834,7 @@ function setBrown(who) {
   S.update((d) => {
     const wk = S.ensureWeek(d, ui.week);
     wk.brown = wk.brown || {};
-    if (who) wk.brown[pid] = who; else delete wk.brown[pid];
+    wk.brown[pid] = who || null;   // an explicit blank, as with LMS
   });
   closeModal();
 }
@@ -1841,16 +1925,22 @@ async function checkBuild() {
 // ---- boot ---------------------------------------------------------------------
 S.subscribe(() => render());
 render();
-S.initSync().then(() => { if (me()) { autoPull(ui.week); chaseStuck().catch(() => {}); } });
+S.initSync().then(() => { if (me()) { autoPull(ui.week); chaseStuck().catch(() => {}); chaseBrown(); } });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
   checkBuild();
   if (ui.tab === "week" && SC.weekGames(S.getState(), ui.week).length) refreshScores(ui.week);
+  chaseBrown();
 });
 globalThis.addEventListener?.("pageshow", () => {
   checkBuild();
   if (ui.tab === "week" && SC.weekGames(S.getState(), ui.week).length) refreshScores(ui.week);
+  chaseBrown();
 });
+// While the app sits open, keep asking for any box score still missing. Free
+// when there is none: unscoredBrownWeeks is a walk over local data, and
+// refreshBrownStats throttles each week to one read a minute.
+setInterval(() => { if (!document.hidden) chaseBrown(); }, 60_000);
 
 // A device that is opened and closed picks up a new build on resume. One left
 // sitting open would never notice, so it also checks on a timer -- because the

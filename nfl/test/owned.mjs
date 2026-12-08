@@ -2,7 +2,7 @@ import fs from 'node:fs';
 // Load Code.gs as plain script and exercise the merge directly.
 const src = fs.readFileSync('/home/user/kevinzoss.com/nfl/sheet/Code.gs', 'utf8');
 const box = {};
-new Function('globalThis', src + '\nglobalThis.__m = mergeState_; globalThis.__v = SCRIPT_VERSION;')(box);
+new Function('globalThis', src + '\nglobalThis.__m = mergeState_; globalThis.__c = mergeClaimed_; globalThis.__v = SCRIPT_VERSION;')(box);
 const merge = box.__m;
 let pass = 0, fail = 0;
 const eq = (name, got, want) => {
@@ -76,5 +76,51 @@ eq("the roster is not cleared by a device that lacks it",
 const s3 = wk({ kz:{g1:'home'} }); s3.sideBet.actual = {w:5,l:12};
 eq("a device with no player data cannot clear the record",
    merge(s3, wk({}), '').sideBet.actual, {w:5,l:12});
+// ---- the claimed merge: a save replaces exactly what it says it edited -------
+const claimed = box.__c;
+const G = (id, status, extra = {}) => ({ id, away: id.split('@')[0], home: id.split('@')[1], status, kickoff: '2026-12-06T18:00Z', ...extra });
+const doc = (weeks, extra = {}) => ({ v:1, season:2026, players:[{id:'kz'},{id:'az'},{id:'jv'},{id:'hz'}], weeks,
+  sideBet:{predictions:{},actual:null}, adjustments:[], ...extra });
+{
+  const stored = doc({ 12: { games:[G('A@B','pre'),G('C@D','pre')], picks:{ az:{'A@B':'away','C@D':'home'} }, lms:{ az:'NYJ' }, brown:{}, dupPrefs:{} } });
+  // Andrew's Safari copy from Tuesday, saving a score refresh: claims nothing
+  const stale = doc({ 12: { games:[G('A@B','pre'),G('C@D','pre')], picks:{ az:{'A@B':'home'} }, lms:{}, brown:{}, dupPrefs:{} } });
+  eq("an unclaimed copy of a player's picks changes nothing", claimed(stored, stale, []).weeks[12].picks.az, {'A@B':'away','C@D':'home'});
+  eq("nor their LMS", claimed(stored, stale, []).weeks[12].lms.az, 'NYJ');
+  eq("a claimed edit replaces the entry outright, unpicks included",
+     claimed(stored, stale, ['12.picks.az']).weeks[12].picks.az, {'A@B':'home'});
+  const cleared = doc({ 12: { games:[], picks:{}, lms:{ az:null }, brown:{}, dupPrefs:{ az:[] } } });
+  const c1 = claimed(stored, cleared, ['12.lms.az', '12.dupPrefs.az']);
+  eq("a claimed clear sticks", [c1.weeks[12].lms.az, c1.weeks[12].dupPrefs.az], [null, []]);
+  eq("and a later unclaimed copy cannot undo it", claimed(c1, stale.weeks[12].lms.az = 'NYJ' && stale, []).weeks[12].lms.az, null);
+  eq("a claimed key the save lacks is deleted", 'az' in claimed(stored, doc({ 12: { picks:{}, lms:{} } }), ['12.lms.az']).weeks[12].lms, false);
+  eq("the commissioner picking as Howard claims Howard",
+     claimed(stored, doc({ 12: { picks:{ hz:{'A@B':'home'} } } }), ['12.picks.hz']).weeks[12].picks.hz, {'A@B':'home'});
+}
+{ // table values change only when claimed
+  const stored = doc({}, { adjustments:[{ id:'a1', player:'hz', amount:5 }], sideBet:{ predictions:{ az:{w:9} }, actual:{ w:9, l:8 } } });
+  const phone = doc({});
+  const m = claimed(stored, phone, []);
+  eq("a phone that never saw the adjustment does not wipe it", m.adjustments.length, 1);
+  eq("nor the Browns' record", m.sideBet.actual, { w:9, l:8 });
+  eq("nor anybody's guess", m.sideBet.predictions.az, { w:9 });
+  eq("the commissioner's claimed adjustments go through", claimed(stored, doc({}, { adjustments:[] }), ['adjustments']).adjustments, []);
+  eq("and a claimed guess", claimed(stored, doc({}, { sideBet:{ predictions:{ az:{w:10} }, actual:null } }), ['pred.az']).sideBet.predictions.az, { w:10 });
+}
+{ // games, one at a time
+  const stored = doc({ 13: { games:[G('CIN@CLE','post',{awayScore:10,homeScore:27}), G('LV@KC','pre',{spread:-7,manualSpread:true,book:'hand'})], picks:{} } });
+  const older = doc({ 13: { games:[G('CIN@CLE','in',{awayScore:7,homeScore:14}), G('LV@KC','pre',{spread:-6.5,book:'DK'})], picks:{} } });
+  const m = claimed(stored, older, []);
+  eq("a final game is not put back to live", m.weeks[13].games.find(g=>g.id==='CIN@CLE').status, 'post');
+  eq("a hand-set line survives a feed copy", m.weeks[13].games.find(g=>g.id==='LV@KC').spread, -7);
+  eq("a claimed hand edit is taken as sent",
+     claimed(stored, doc({ 13: { games:[G('LV@KC','pre',{spread:-3,manualSpread:true})] } }), ['13.game.LV@KC']).weeks[13].games.find(g=>g.id==='LV@KC').spread, -3);
+  const drop = claimed(doc({ 13: { games:[G('A@B','pre'),G('C@D','pre')], picks:{ az:{'A@B':'home','C@D':'away'} } } }),
+                       doc({ 13: { games:[G('C@D','pre')], dropped:['A@B'], picks:{} } }), []);
+  eq("a dropped game stays dropped", drop.weeks[13].games.map(g=>g.id), ['C@D']);
+  eq("with everybody's pick on it", drop.weeks[13].picks.az, {'C@D':'away'});
+  eq("and stays dropped when a phone still has it", claimed(drop, doc({ 13: { games:[G('A@B','pre'),G('C@D','pre')] } }), []).weeks[13].games.map(g=>g.id), ['C@D']);
+  eq("the box score and its final-read mark are kept", (() => { const x = claimed(doc({ 13: { brownStats:{p:{rushTD:1}}, brownFinal:true } }), doc({ 13: {} }), []).weeks[13]; return [Object.keys(x.brownStats), x.brownFinal]; })(), [['p'], true]);
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

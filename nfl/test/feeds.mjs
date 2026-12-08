@@ -23,6 +23,14 @@ const spreadOf = async (homeAbbr, awayAbbr, odds) => {
   const [g] = await espnSrc.fetchWeek(2026, 1);
   return g.spread;
 };
+console.log("— a postponed or cancelled game is not a final");
+{
+  const pp = evt("BUF", "MIA", null, "post"); pp.status.type.completed = false;
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ events: [pp, evt("KC", "LV", null, "post")] }) });
+  const [p, f] = await espnSrc.fetchWeek(2026, 1);
+  eq("over but not completed reads as postponed", [p.status, p.homeScore, p.awayScore], ["postponed", null, null]);
+  eq("a completed game is still final", f.status, "post");
+}
 console.log("— espn spreads");
 eq("home favourite from details", await spreadOf("KC","LV",{ details:"KC -3.5", spread:-3.5 }), -3.5);
 eq("ROAD favourite from details", await spreadOf("LV","KC",{ details:"KC -3.5", spread:-3.5 }), 3.5);

@@ -33,10 +33,15 @@ function normaliseEvent(ev) {
     homeRecord: home.records?.[0]?.summary || "",
     awayRecord: away.records?.[0]?.summary || "",
     spread: parseSpread(odds, homeAbbr, awayAbbr),
-    status: st,
+    // ESPN reports a postponed, cancelled or suspended game as "post" (it is
+    // over for today) but not completed, often with 0-0 on it. Graded as a
+    // final, that is a tie that busts every pick and LMS pick on it. Only an
+    // explicit "not completed" counts, so a feed that leaves the flag out is
+    // read as it always was.
+    status: st === "post" && status.type?.completed === false ? "postponed" : st,
     completed: Boolean(status.type?.completed),
-    homeScore: st === "pre" ? null : toNum(home.score),
-    awayScore: st === "pre" ? null : toNum(away.score),
+    homeScore: st === "pre" || (st === "post" && status.type?.completed === false) ? null : toNum(home.score),
+    awayScore: st === "pre" || (st === "post" && status.type?.completed === false) ? null : toNum(away.score),
     clock: status.type?.shortDetail || "",
     broadcast: comp.broadcasts?.[0]?.names?.[0] || comp.geoBroadcasts?.[0]?.media?.shortName || "",
   };

@@ -88,6 +88,17 @@ API keys.
   A phone whose save fails keeps its picks and shows a red "not on the shared
   board" banner until a save gets through.
 
+  A save says exactly what its user edited: "week 13 picks for Andrew", "the
+  adjustments", "the line on LV@KC" (keys like `13.picks.az`, `adjustments`,
+  `13.game.LV@KC`). The script (`claimed-1` and later) replaces exactly those
+  entries, a clear included, and ignores everything else the save says about
+  any player or table value, because that part is only the phone's copy of the
+  board and may be days old. Scores, box scores and lines from the feeds are not
+  edits. Games merge one at a time: a final game stays final and a hand-set line
+  survives a feed copy. A game the commissioner removes is remembered as
+  `dropped` and stays gone. A save from an older app build, which sends no list,
+  still gets the previous rule.
+
   The `/exec` URL is the only credential — anyone with it can read and write the
   pool. That is the same trust model as sharing the spreadsheet link.
 

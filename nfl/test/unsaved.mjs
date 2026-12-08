@@ -28,13 +28,16 @@ const eq = (n, got, want) => { JSON.stringify(got) === JSON.stringify(want) ? pa
   : (fail++, console.log(`  FAIL ${n}\n    got  ${JSON.stringify(got)}\n    want ${JSON.stringify(want)}`)); };
 const wait = (ms = 450) => new Promise((r) => setTimeout(r, ms));   // past the 350ms save debounce
 
-// ---- the fake Sheet: merges like Code.gs, or refuses like it did in week 9 ------
+// ---- the fake Sheet: merges with Code.gs itself, or refuses like it did in week 9
+const GS = {};
+new Function("globalThis", fs.readFileSync("/home/user/kevinzoss.com/nfl/sheet/Code.gs", "utf8") +
+  "\nglobalThis.claimed = mergeClaimed_; globalThis.legacy = mergeState_;")(GS);
 let board = null;      // { state, updatedAt }
 let broken = false;
 let posts = 0;
 globalThis.fetch = async (url, opts = {}) => {
   if (!opts.method || opts.method === "GET") {
-    return { ok: true, json: async () => (board ? { state: board.state, updatedAt: board.updatedAt, version: "chunked-1" } : { state: null }) };
+    return { ok: true, json: async () => (board ? { state: board.state, updatedAt: board.updatedAt, version: "claimed-1" } : { state: null }) };
   }
   posts++;
   const body = JSON.parse(opts.body);
@@ -42,15 +45,11 @@ globalThis.fetch = async (url, opts = {}) => {
   if (board && board.updatedAt > body.updatedAt) {
     return { ok: true, json: async () => ({ state: board.state, updatedAt: board.updatedAt, stale: true }) };
   }
-  // the server's rule, simplified: the saver's own picks replace, others' are added to
-  const next = JSON.parse(JSON.stringify(board ? board.state : body.state));
-  for (const [wk, w] of Object.entries(body.state.weeks || {})) {
-    const into = (next.weeks[wk] ||= { games: [], picks: {}, lms: {} });
-    if ((w.games || []).length >= (into.games || []).length) into.games = w.games;
-    for (const [pid, by] of Object.entries(w.picks || {})) {
-      into.picks[pid] = pid === body.actor ? by : { ...by, ...(into.picks[pid] || {}) };
-    }
-  }
+  // the board's real merge, from sheet/Code.gs: claimed edits when the save
+  // lists them, the old actor rule when it does not
+  const next = !board ? JSON.parse(JSON.stringify(body.state))
+    : Array.isArray(body.owned) ? GS.claimed(JSON.parse(JSON.stringify(board.state)), body.state, body.owned)
+    : GS.legacy(JSON.parse(JSON.stringify(board.state)), body.state, body.actor || "");
   next.updatedAt = body.updatedAt;
   board = { state: next, updatedAt: body.updatedAt };
   return { ok: true, json: async () => ({ ok: true, updatedAt: body.updatedAt, state: next }) };
@@ -113,8 +112,9 @@ eq("the pick survives the refusal", mine9(S)["KC@DEN"], "home");
 eq("and is re-sent stamped after the board, so it lands", board.state.weeks[9].picks.kz["KC@DEN"], "home");
 eq("nothing pending after it lands", S.hasPending(), false);
 
-console.log("— a phone left holding week 9 picks from before this fix (no pending flag)");
+console.log("— a phone left holding unsaved picks under the old yes/no flag");
 disk.clear();
+disk.set("pickem:pending:2026", "1");
 board = { state: base(5000, JSON.parse(JSON.stringify(week8))), updatedAt: 5000 };
 disk.set("pickem:2026", JSON.stringify(base(3000, { ...JSON.parse(JSON.stringify(week8)), 9: { games: games9, picks: { kz: { "MIA@BUF": "away" } }, lms: {} } })));
 ({ S, poll } = await openApp("kz"));
@@ -130,6 +130,52 @@ disk.set("pickem:2026", JSON.stringify(base(6000, JSON.parse(JSON.stringify(week
 await wait();
 eq("a change Kevin made on another device wins", S.getState().weeks[8].picks.kz, { "A@B": "away" });
 eq("and this phone sent nothing over it", board.state.weeks[8].picks.kz, { "A@B": "away" });
+
+console.log("— a box score read here survives a save the board refuses as stale");
+disk.clear();
+board = { state: base(9000, { 13: { games: [{ id: "CIN@CLE", away: "CIN", home: "CLE", status: "post" }], picks: {}, lms: {} } }), updatedAt: 9000 };
+({ S, poll } = await openApp("kz"));
+await wait();
+// another phone saves meanwhile, stamped ahead of us
+board = { state: { ...board.state, updatedAt: Date.now() + 60_000 }, updatedAt: Date.now() + 60_000 };
+S.update((d) => { S.ensureWeek(d, 13).brownStats = { "4870653": { receptions: 3 } }; });
+await wait(); await wait();
+eq("the phone still has the box score", Object.keys(S.getState().weeks[13].brownStats || {}), ["4870653"]);
+eq("and it reached the board on the re-send", Object.keys(board.state.weeks[13].brownStats || {}), ["4870653"]);
+
+console.log("— a game this phone has as final is not put back by an older board");
+board.state.weeks[13].games = [{ id: "CIN@CLE", away: "CIN", home: "CLE", status: "in" }];
+board = { state: { ...board.state, updatedAt: Date.now() + 120_000 }, updatedAt: Date.now() + 120_000 };
+S.update((d) => { d.weeks[13].picks.kz = { "CIN@CLE": "home" }; });
+await wait(); await wait();
+eq("still final here", S.getState().weeks[13].games[0].status, "post");
+
+console.log("— putting the app away does not re-send a save that already went");
+await wait();
+const before = posts;
+listeners.filter(([ev]) => ev === "visibilitychange").forEach(([, fn]) => { document.hidden = true; fn(); document.hidden = false; });
+await wait(60);
+eq("no extra save on backgrounding", posts - before, 0);
+
+console.log("— a phone last opened days ago cannot overwrite picks made since on another");
+disk.clear();
+const games12 = [{ id: "A@B", away: "A", home: "B", status: "pre" }, { id: "C@D", away: "C", home: "D", status: "pre" }];
+board = { state: base(20_000, { 12: { games: games12, picks: { az: { "A@B": "away", "C@D": "home" } }, lms: { az: "NYJ" } } }), updatedAt: 20_000 };
+disk.set("pickem:2026", JSON.stringify(base(10_000, { 12: { games: games12, picks: { az: { "A@B": "home" } }, lms: {} } })));
+disk.set("pickem:pending:2026", "1");   // the old flag, set by a score refresh
+({ S, poll } = await openApp("az"));
+S.update((d) => { d.weeks[12].games[0].status = "in"; });   // a score refresh, not an edit
+await wait();
+eq("Andrew's newer picks survive his stale Safari", board.state.weeks[12].picks.az, { "A@B": "away", "C@D": "home" });
+eq("and his LMS", board.state.weeks[12].lms.az, "NYJ");
+eq("which now shows them too", S.getState().weeks[12].picks.az, { "A@B": "away", "C@D": "home" });
+
+console.log("— clearing a pick reaches the board and stays cleared");
+S.update((d) => { d.weeks[12].lms.az = null; });
+await wait();
+eq("the board has the clear", board.state.weeks[12].lms.az, null);
+await poll();
+eq("and the phone keeps it", S.getState().weeks[12].lms.az, null);
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

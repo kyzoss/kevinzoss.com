@@ -44,6 +44,18 @@ eq("su tie",             SC.straightUpWinner(g("A","B",-7,21,21)), "tie");
 eq("money fmt",  [SC.money(38.5), SC.money(-2), SC.money(0), SC.money(16)], ["$38.50","-$2","$0","$16"]);
   eq("side bet pot is a stake each", SC.sideBetPot({ players: P }, cfg), 40);
 
+console.log("— which week it is, on the pool's clock");
+{
+  const at = (iso) => SC.weekAt(Date.parse(iso), cfg);
+  eq("Monday 11pm Eastern is still week 13", at("2026-12-08T04:00:00Z"), 13);
+  eq("one minute before Tuesday Pacific is week 13", at("2026-12-08T07:59:00Z"), 13);
+  eq("Tuesday midnight Pacific is week 14", at("2026-12-08T08:00:00Z"), 14);
+  eq("after daylight saving ends, the week turns at midnight PST", [at("2026-11-03T07:30:00Z"), at("2026-11-03T08:00:00Z")], [8, 9]);
+  eq("week 1 starts Tuesday midnight PDT", [at("2026-09-08T06:59:00Z"), at("2026-09-08T07:00:00Z")], [1, 1]);
+  eq("week 2 starts a week later", at("2026-09-15T07:00:00Z"), 2);
+  eq("before the season is week 1", at("2026-08-01T00:00:00Z"), 1);
+  eq("after it, the last week", at("2027-03-01T00:00:00Z"), cfg.weeks);
+}
 console.log("— dup pool");
 { // only two dogs clear 4.5, so pad up to one per player, keeping ties
   const st = blank();
@@ -674,7 +686,7 @@ console.log("— brown of the week");
 
   // the pot pays weekly and a tie splits it -- nothing rolls over
   const t = blank();
-  t.weeks[1] = { games: [], picks: {}, lms: {},
+  t.weeks[1] = { games: [g("CLE","BAL",-3,20,17)], picks: {}, lms: {},
     brown: { kz: "chubb", az: "chubb", jv: "cooper", hz: "cooper" },
     brownStats: { chubb: { rushYards: 87, rushTD: 1 }, cooper: { recYards: 50, receptions: 4 } } };
   const bow = SC.brownOfWeek(t, cfg);
@@ -682,7 +694,7 @@ console.log("— brown of the week");
   eq("best score wins", bow.rows[1].best, 23);
   eq("both on the winner split it", bow.rows[1].payouts, { az: 2, kz: 2 });
   const all = blank();
-  all.weeks[1] = { games: [], picks: {}, lms: {},
+  all.weeks[1] = { games: [g("CLE","BAL",-3,20,17)], picks: {}, lms: {},
     brown: { kz: "x", az: "x", jv: "x", hz: "x" }, brownStats: { x: { rushTD: 1 } } };
   eq("all four on one man get their dollar back",
      SC.brownOfWeek(all, cfg).rows[1].payouts, { az: 1, kz: 1, jv: 1, hz: 1 });
@@ -712,6 +724,7 @@ console.log("— brown of the week");
   eq("the next Browns game is a double pot", rb[12].pot, weekly * 2);
   eq("and says where the extra came from", rb[12].fromBye, [11]);
   const dbl = JSON.parse(JSON.stringify(bye));
+  dbl.weeks[12].games = [g("CLE","PIT",-3,20,17)];
   dbl.weeks[12].brown = { kz: "chubb", az: "cooper" };
   dbl.weeks[12].brownStats = { chubb: { rushTD: 1 }, cooper: { receptions: 1 } };
   eq("the winner takes both weeks", SC.brownOfWeek(dbl, cfg).rows[12].payouts, { kz: weekly * 2 });
@@ -721,6 +734,18 @@ console.log("— brown of the week");
   eq("and the week after is back to normal", SC.brownOfWeek(dbl, cfg).rows[13].pot, weekly);
   eq("the money tab sees the double", SC.ledger(dbl, cfg).totals.kz.brownWon, weekly * 2);
   eq("and the buy-in still counts the bye", SC.ledger(dbl, cfg).totals.kz.buyIn, SC.ledger(t, cfg).totals.kz.buyIn);
+
+  // Not paid until the Browns game is final: a mid-game leader is only leading.
+  const mid = JSON.parse(JSON.stringify(t));
+  mid.weeks[1].games = [{ ...g("CLE","BAL",-3,14,10), status: "in" }];
+  const midRow = SC.brownOfWeek(mid, cfg).rows[1];
+  eq("mid-game the leader is leading", midRow.leaders, ["az", "kz"]);
+  eq("but nobody has won yet", [midRow.winners, midRow.payouts, midRow.settled], [[], {}, false]);
+  eq("and the money tab pays nothing yet", SC.ledger(mid, cfg).totals.kz.brownWon, 0);
+  // whole units, remainder thrown away toward zero
+  eq("-3 rushing yards is 0, not -1", SC.scoreBrownLine({ rushYards: -3 }, cfg).total, 0);
+  eq("-6 rushing yards is -1", SC.scoreBrownLine({ rushYards: -6 }, cfg).total, -1);
+  eq("a catch for -1 yard is still worth the catch", SC.scoreBrownLine({ receptions: 1, recYards: -1 }, cfg).total, 3);
 
   // and it reaches the money
   const led = SC.ledger(t, cfg);

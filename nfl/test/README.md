@@ -45,6 +45,16 @@ pool. It exits non-zero on any failure, so it can gate a push.
     brown-unwatched brown of the week settles when nobody had the app open
                     during the Browns game: the first open after it finds the
                     game final and reads the box score (week 10's miss)
+    brown-chase     week 13's miss: last week's Browns game is final with no box
+                    score and the first read fails; coming back to the app reads
+                    it, puts it on the board and names the winner
+    brown-reread    a box score read mid-game is replaced by the final one the
+                    moment the game ends (a last-drive TD used to never count)
+    rowmenu         the commissioner's pencil opens line / score / remove, and a
+                    removed game is remembered as dropped with its picks
+    duplock         a dup whose game has kicked off keeps its place in your
+                    ranking: it cannot be moved, dropped or shifted by an edit
+                    above it (ranking Thursday's winner on Saturday)
     brown-bye       the Browns' bye: no brown pick can be made, every row
                     says "Bye week", a pick made before still scores nothing,
                     and the next Browns week shows the double pot

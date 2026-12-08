@@ -46,8 +46,8 @@ await c.route('**nfl.kevinzoss.com**',r=>r.abort());
 await c.route('**site.api.espn.com/**', route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({events:[]})}));
 await c.route(/the-odds-api\.com|a\.espncdn\.com|fonts\.g/,r=>r.abort());
 await c.route('**script.google.com/**', route => route.request().method() === 'POST'
-  ? route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,version:'chunked-1'})})
-  : route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({state:seed,updatedAt:1,version:'chunked-1'})}));
+  ? route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,version:'claimed-1'})})
+  : route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({state:seed,updatedAt:1,version:'claimed-1'})}));
 await c.addInitScript(([t])=>{ localStorage.setItem('pickem:me','kz');
   const R=Date; class D extends R{constructor(...a){super(...(a.length?a:[t]));} static now(){return t;}} window.Date=D; },[AT]);
 const p=await c.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));

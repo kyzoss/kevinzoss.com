@@ -33,7 +33,7 @@
 // which would only send everyone off to redeploy for nothing. Reported back by
 // doGet and doPost, so the app can tell you whether the deployment you are
 // talking to is actually the current one.
-var SCRIPT_VERSION = 'chunked-1';
+var SCRIPT_VERSION = 'claimed-1';
 
 var STATE_SHEET = 'state';
 var PICKS_SHEET = 'picks';
@@ -88,7 +88,13 @@ function doPost(e) {
     // replaced, which is what lets an unpick through; everyone else's are added
     // to and never narrowed. See mergeOwned_.
     var owner = String(body.actor || '');
-    var merged = existing ? mergeState_(JSON.parse(existing.json), state, owner) : state;
+    // A current app lists exactly what its user edited (`owned`), and only
+    // those entries are replaced. An app from before that sends no list and
+    // gets the old rule, which trusts the whole of the actor's copy.
+    var owned = Object.prototype.toString.call(body.owned) === '[object Array]' ? body.owned : null;
+    var merged = !existing ? state
+      : owned ? mergeClaimed_(JSON.parse(existing.json), state, owned)
+      : mergeState_(JSON.parse(existing.json), state, owner);
     writeState_(season, merged, incoming);
     writePicks_(merged);
     appendLog_(season, merged, incoming);
@@ -146,6 +152,113 @@ function mergeOwned_(stored, incoming, owner, deep) {
     out[k] = merged;
   }
   return out;
+}
+
+var PLAYER_FIELDS_ = ['picks', 'lms', 'brown', 'dupPrefs'];
+var STAGE_ = { pre: 0, 'in': 1, post: 2 };
+
+/**
+ * Merge a save that says exactly what it edited.
+ *
+ * Every player entry -- picks, LMS, brown, dup list, side-bet guess -- changes
+ * only when the save claims it ("13.picks.az", "pred.hz"), and then it is
+ * replaced outright, a clear included. Whatever else the save says about any
+ * player is ignored: it is that device's copy of the board, possibly days old,
+ * and it used to overwrite newer picks made on another device (the saver's own
+ * entries) or undo a clear (everyone else's, added back as "missing").
+ *
+ * Table values work the same way: adjustments and the Browns' actual record
+ * change only when claimed, so a phone that had not polled in the last few
+ * seconds no longer wipes what the commissioner just entered. Games merge one
+ * by one: a claimed game (a line or score set by hand) is taken as sent;
+ * otherwise whichever copy is further along wins, and a hand-set line or score
+ * survives a feed copy that lacks it. A dropped game stays dropped.
+ */
+function mergeClaimed_(stored, incoming, owned) {
+  var claim = {}, i, k;
+  for (i = 0; i < owned.length; i++) claim[String(owned[i])] = true;
+  var out = {};
+  for (k in stored) out[k] = stored[k];
+  var plain = { v: 1, season: 1, players: 1, pins: 1, updatedAt: 1 };
+  for (k in incoming) if (plain[k]) out[k] = incoming[k];
+  if ((incoming.brownsRoster || []).length) out.brownsRoster = incoming.brownsRoster;
+
+  out.weeks = {};
+  var weeks = {};
+  for (k in (stored.weeks || {})) weeks[k] = true;
+  for (k in (incoming.weeks || {})) weeks[k] = true;
+  for (var wk in weeks) {
+    var a = (stored.weeks || {})[wk] || {};
+    var b = (incoming.weeks || {})[wk] || {};
+    var w = {};
+    for (k in a) w[k] = a[k];
+    var special = { games: 1, picks: 1, lms: 1, brown: 1, dupPrefs: 1, brownStats: 1, dropped: 1, brownFinal: 1 };
+    for (k in b) if (!special[k]) w[k] = b[k];
+    var dropped = {}, list = [];
+    [a.dropped || [], b.dropped || []].forEach(function (d) { d.forEach(function (id) { if (!dropped[id]) { dropped[id] = true; list.push(id); } }); });
+    if (list.length) w.dropped = list;
+    w.games = mergeGames_(a.games || [], b.games || [], wk, claim);
+    for (i = 0; i < PLAYER_FIELDS_.length; i++) {
+      var f = PLAYER_FIELDS_[i], into = {}, pid;
+      for (pid in (a[f] || {})) into[pid] = a[f][pid];
+      var ids = {};
+      for (pid in (a[f] || {})) ids[pid] = true;
+      for (pid in (b[f] || {})) ids[pid] = true;
+      for (pid in ids) {
+        if (!claim[wk + '.' + f + '.' + pid]) continue;
+        if (b[f] && Object.prototype.hasOwnProperty.call(b[f], pid)) into[pid] = b[f][pid]; else delete into[pid];
+      }
+      w[f] = into;
+    }
+    w.brownStats = Object.keys(b.brownStats || {}).length ? b.brownStats : (a.brownStats || {});
+    if (a.brownFinal || b.brownFinal) w.brownFinal = true;
+    if (list.length) {
+      w.games = w.games.filter(function (g) { return !dropped[g.id]; });
+      for (var p in (w.picks || {})) {
+        var by = {}, gid;
+        for (gid in (w.picks[p] || {})) if (!dropped[gid]) by[gid] = w.picks[p][gid];
+        w.picks[p] = by;
+      }
+    }
+    out.weeks[wk] = w;
+  }
+
+  var sa = stored.sideBet || {}, sb = incoming.sideBet || {};
+  var preds = {};
+  for (k in (sa.predictions || {})) preds[k] = sa.predictions[k];
+  var who = {};
+  for (k in (sa.predictions || {})) who[k] = true;
+  for (k in (sb.predictions || {})) who[k] = true;
+  for (k in who) {
+    if (!claim['pred.' + k]) continue;
+    if (sb.predictions && Object.prototype.hasOwnProperty.call(sb.predictions, k)) preds[k] = sb.predictions[k]; else delete preds[k];
+  }
+  out.sideBet = { predictions: preds, actual: claim.actual ? (sb.actual === undefined ? null : sb.actual) : (sa.actual === undefined ? null : sa.actual) };
+  out.adjustments = claim.adjustments ? (incoming.adjustments || []) : (stored.adjustments || []);
+  return out;
+}
+
+/** Game by game; see mergeClaimed_. */
+function mergeGames_(ga, gb, wk, claim) {
+  var byId = {}, order = [], i, k;
+  for (i = 0; i < ga.length; i++) { byId[ga[i].id] = ga[i]; order.push(ga[i].id); }
+  for (i = 0; i < gb.length; i++) {
+    var g = gb[i], s = byId[g.id];
+    if (!s) { byId[g.id] = g; order.push(g.id); continue; }
+    if (claim[wk + '.game.' + g.id]) { byId[g.id] = g; continue; }
+    var sg = STAGE_[g.status] || 0, ss = STAGE_[s.status] || 0;
+    if (ss > sg) continue;
+    var take = {};
+    for (k in g) take[k] = g[k];
+    if (ss === sg) {
+      if (s.manualSpread && !g.manualSpread) { take.spread = s.spread; take.book = s.book; take.manualSpread = true; }
+      if (s.manualScore && !g.manualScore) { take.homeScore = s.homeScore; take.awayScore = s.awayScore; take.status = s.status; take.manualScore = true; }
+    }
+    byId[g.id] = take;
+  }
+  var outList = order.map(function (id) { return byId[id]; });
+  outList.sort(function (x, y) { return new Date(x.kickoff || 0) - new Date(y.kickoff || 0); });
+  return outList;
 }
 
 function mergeState_(stored, incoming, owner) {

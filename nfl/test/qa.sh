@@ -116,6 +116,22 @@ if echo "$out" | grep -q "game now               : CLE@JAX post 24-17" \
   line "brown settles, game nobody watched" "PASS"
 else line "brown settles, game nobody watched" "FAIL — $(echo "$out" | tr '\n' ' ')"; fails=$((fails+1)); fi
 
+out=$(timeout 115 node $SP/brown-chase.mjs 2>&1)
+if echo "$out" | grep -q "first read            : tried, and it failed" \
+  && echo "$out" | grep -q "box score on the board: yes" \
+  && echo "$out" | grep -q "winner                : WINNER KZ Kevin Quinshon Judkins" \
+  && echo "$out" | grep -q "page errors: none"; then
+  line "last week's brown chased till it lands" "PASS"
+else line "last week's brown chased till it lands" "FAIL — $(echo "$out" | tr '\n' ' ')"; fails=$((fails+1)); fi
+
+out=$(timeout 115 node $SP/brown-reread.mjs 2>&1)
+if echo "$out" | grep -q "box score read         : yes (2)" \
+  && echo "$out" | grep -q "winner                 : WINNER KZ Kevin Quinshon Judkins · 23 pts" \
+  && echo "$out" | grep -q "marked read after final: true" \
+  && echo "$out" | grep -q "page errors: none"; then
+  line "final box score replaces the live one" "PASS"
+else line "final box score replaces the live one" "FAIL — $(echo "$out" | tr '\n' ' ')"; fails=$((fails+1)); fi
+
 out=$(timeout 115 node $SP/brown-bye.mjs 2>&1)
 if echo "$out" | grep -q "rows        : Bye week | Bye week | Bye week | Bye week" \
   && echo "$out" | grep -q "tappable    : 0" \
@@ -191,8 +207,8 @@ else line "record guesses seal at kickoff" "FAIL — $(echo "$out" | tail -4 | t
 
 out=$(timeout 115 node $SP/coldstart.mjs 2>&1)
 if echo "$out" | grep -q 'sheet reachable .*rows:2 .*my picks:2 .*sync:"Synced"' \
-  && echo "$out" | grep -q 'sheet reachable .*reports owned-merge-2; this app expects chunked-1' \
-  && echo "$out" | grep -q 'sheet, no version .*reports no version at all; this app expects chunked-1' \
+  && echo "$out" | grep -q 'sheet reachable .*reports owned-merge-2; this app expects claimed-1' \
+  && echo "$out" | grep -q 'sheet, no version .*reports no version at all; this app expects claimed-1' \
   && echo "$out" | grep -q 'sheet unreachable .*Can.t reach the shared board' \
   && echo "$out" | grep -q 'sheet unreachable .*old-script alarm:"none"'; then
   line "cold start / Home Screen case" "PASS"
@@ -207,6 +223,21 @@ out=$(timeout 115 node $SP/restore-dups.mjs 2>&1)
 if echo "$out" | grep -q "Andrew TB, Kevin IND, Jim and Howard untouched"; then
   line "restore fills a wiped ranking" "PASS"
 else line "restore fills a wiped ranking" "FAIL — $(echo "$out" | tail -3 | tr '\n' ' ')"; fails=$((fails+1)); fi
+
+out=$(timeout 115 node $SP/rowmenu.mjs 2>&1)
+if echo "$out" | grep -q "menu options : Edit the line | Edit the score | Remove this game | Cancel" \
+  && echo "$out" | grep -q 'dropped      : \["NYJ@BUF"\]' \
+  && echo "$out" | grep -q "page errors: none"; then
+  line "commissioner row menu, removal sticks" "PASS"
+else line "commissioner row menu, removal sticks" "FAIL — $(echo "$out" | tr '\n' ' ')"; fails=$((fails+1)); fi
+
+out=$(timeout 115 node $SP/duplock.mjs 2>&1)
+if echo "$out" | grep -q 'NYG select disabled  : true' \
+  && [ "$(echo "$out" | grep -c '\["BAL","NYG"\]$')" = "4" ] \
+  && echo "$out" | grep -q 'add TEN below it     : \["BAL","NYG","TEN"\]' \
+  && echo "$out" | grep -q "page errors: none"; then
+  line "dup list frozen around a kicked-off dog" "PASS"
+else line "dup list frozen around a kicked-off dog" "FAIL — $(echo "$out" | tr '\n' ' ')"; fails=$((fails+1)); fi
 
 out=$(timeout 115 node $SP/dupranks.mjs 2>&1)
 # Every assigned dup reads as the team with a D, in its own colour -- including

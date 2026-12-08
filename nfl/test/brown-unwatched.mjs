@@ -66,8 +66,8 @@ await c.route(/the-odds-api\.com|a\.espncdn\.com|fonts\.g/,r=>r.abort());
 // a fresh Home Screen app, or one last opened weeks ago -- so it has no slate
 // to refresh on open, and the board's copy is the only one it knows.
 await c.route('**script.google.com/**', route => route.request().method() === 'POST'
-  ? route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,version:'chunked-1'})})
-  : route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({state:seed,updatedAt:1,version:'chunked-1'})}));
+  ? route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,version:'claimed-1'})})
+  : route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({state:seed,updatedAt:1,version:'claimed-1'})}));
 await c.addInitScript(([s,t])=>{ localStorage.setItem('pickem:me','kz');
   const R=Date; class D extends R{constructor(...a){super(...(a.length?a:[t]));} static now(){return t;}} window.Date=D; },[JSON.stringify(seed),AT]);
 const p=await c.newPage(); p.on('console',m=>{ if(m.text().startsWith('BROWNREAD')) console.log(m.text().replace(/https?:[^ )]*\//g,'')); }); const errs=[]; p.on('pageerror',e=>errs.push(e.message));

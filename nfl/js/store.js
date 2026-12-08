@@ -11,7 +11,17 @@ const ME_KEY = `pickem:me`;
 // picks existed only on that phone -- and reopening the app took the board's
 // copy over the phone's, because an untouched device defers to the board. A
 // device holding edits the board has never seen is not untouched.
-const PENDING_KEY = `pickem:pending:${cfg.season}`;
+//
+// What it now records is not just "something changed" but exactly what: which
+// player's picks, LMS, brown or dup list in which week, a side-bet guess, the
+// commissioner's adjustments, the Browns' record, a hand-set line or score.
+// Automatic changes -- scores, box scores, lines pulled from a feed -- are not
+// edits and never mark anything. A save tells the board exactly these entries
+// to replace, and nothing else: a phone last opened Tuesday used to resend its
+// whole copy of its player and overwrite picks made since on another device.
+const PENDING_KEY = `pickem:pending:${cfg.season}`;   // the old yes/no flag, read once to hand over
+const DIRTY_KEY = `pickem:dirty:${cfg.season}`;
+const PLAYER_FIELDS = ["picks", "lms", "brown", "dupPrefs"];
 
 const listeners = new Set();
 let state = load();
@@ -27,12 +37,39 @@ let saveError = "";
 /** Why this device's last save to the board failed, or "" if it went through. */
 export function lastSaveError() { return saveError; }
 
-function setPending(on) {
-  try { if (on) localStorage.setItem(PENDING_KEY, "1"); else localStorage.removeItem(PENDING_KEY); } catch {}
+function getDirty() {
+  try { return JSON.parse(localStorage.getItem(DIRTY_KEY) || "[]"); } catch { return []; }
+}
+function setDirty(keys) {
+  try { if (keys.length) localStorage.setItem(DIRTY_KEY, JSON.stringify([...new Set(keys)])); else localStorage.removeItem(DIRTY_KEY); } catch {}
 }
 /** True while this device holds edits the shared board has not accepted. */
-export function hasPending() {
-  try { return localStorage.getItem(PENDING_KEY) === "1"; } catch { return false; }
+export function hasPending() { return getDirty().length > 0; }
+
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+/** Which entries an edit changed: the keys a save will claim. */
+function editedKeys(prev, next) {
+  const out = [];
+  const weeks = new Set([...Object.keys(prev.weeks || {}), ...Object.keys(next.weeks || {})]);
+  for (const wk of weeks) {
+    const a = prev.weeks?.[wk] || {}, b = next.weeks?.[wk] || {};
+    for (const f of PLAYER_FIELDS) {
+      const ids = new Set([...Object.keys(a[f] || {}), ...Object.keys(b[f] || {})]);
+      for (const pid of ids) if (!same(a[f]?.[pid], b[f]?.[pid])) out.push(`${wk}.${f}.${pid}`);
+    }
+    // A line or score set by hand. A feed's numbers are not anybody's edit.
+    const before = new Map((a.games || []).map((g) => [g.id, g]));
+    for (const g of b.games || []) {
+      const o = before.get(g.id);
+      const manual = g.manualSpread || g.manualScore || o?.manualSpread || o?.manualScore;
+      if (manual && !same(o, g)) out.push(`${wk}.game.${g.id}`);
+    }
+  }
+  const preds = new Set([...Object.keys(prev.sideBet?.predictions || {}), ...Object.keys(next.sideBet?.predictions || {})]);
+  for (const pid of preds) if (!same(prev.sideBet?.predictions?.[pid], next.sideBet?.predictions?.[pid])) out.push(`pred.${pid}`);
+  if (!same(prev.adjustments, next.adjustments)) out.push("adjustments");
+  if (!same(prev.sideBet?.actual, next.sideBet?.actual)) out.push("actual");
+  return out;
 }
 
 export function defaultState() {
@@ -111,8 +148,13 @@ export function update(fn, { silent = false } = {}) {
   const r = fn(next);
   if (r === false) return;
   next.updatedAt = Date.now();
+  const prev = state;
   state = next;
-  if (!applyingRemote) { touched = true; edits++; setPending(true); }
+  if (!applyingRemote) {
+    touched = true; edits++;
+    const keys = editedKeys(prev, next);
+    if (keys.length) setDirty([...getDirty(), ...keys]);
+  }
   persist();
   if (!silent) emit();
 }
@@ -121,7 +163,10 @@ function persist() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { console.warn("localStorage write failed", e); }
   if (backend && !applyingRemote) {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(pushRemote, 350);
+    // Cleared when it fires: flush() pushes only while a save is still waiting,
+    // and a spent timer id used to make every trip to the background re-send
+    // the last save.
+    saveTimer = setTimeout(() => { saveTimer = null; pushRemote(); }, 350);
   }
 }
 
@@ -225,6 +270,7 @@ export function gameId(game) {
 
 let backend = null;      // { name, read(), write(state), watch?(onRemote) }
 let pollTimer = null;
+let listening = false;
 let readOk = false;      // has this device seen the shared board yet?
 let scriptVersion = "";  // reported by the Apps Script, so a stale deploy shows up
 let actorId = "";        // who is entering picks on this device, sent with every save
@@ -237,7 +283,7 @@ let touched = false;
 // What sheet/Code.gs says in this checkout. If the deployment reports anything
 // else it is running older code, which last time meant the pool's picks were
 // one blank device away from being wiped.
-const EXPECTED_SCRIPT_VERSION = "chunked-1";
+const EXPECTED_SCRIPT_VERSION = "claimed-1";
 /** What this app expects the deployment to report. Exported so the banner can
  *  name it even before a read has landed. */
 export const EXPECTED_SCRIPT = EXPECTED_SCRIPT_VERSION;
@@ -269,7 +315,8 @@ async function connect(tries) {
         const mine = Number(state.updatedAt || 0);
         // Edits the board has never seen -- from a save that failed, or one that
         // never got sent -- are kept and sent again, whichever copy is newer.
-        const unsaved = mine && (hasPending() || orphaned(incoming, state));
+        handOver(incoming);
+        const unsaved = mine && hasPending();
         if (unsaved) { adopt(incoming); reassert(theirs); }
         else if (theirs > mine || !mine) applyRemote(incoming);
         // A newer local timestamp is not the same as a better local copy. Until
@@ -277,7 +324,7 @@ async function connect(tries) {
         // including for our own player. Pushing first is how a stale device
         // erased its own picks: the server, correctly, lets a player speak for
         // themselves, so a thin copy of yourself is read as an unpick.
-        else if (mine > theirs) { if (touched) await pushRemote(); else applyRemote(incoming); }
+        else if (mine > theirs) { if (hasPending()) await pushRemote(); else applyRemote(incoming); }
         // Equal timestamps used to mean "nothing to do", which is how a device
         // that had pushed a thin copy stayed thin forever. Judge by content as
         // well: if the board knows more about the OTHER players than we do,
@@ -324,6 +371,10 @@ function startPolling() {
   const every = Math.max(5, Number(cfg.sheet?.pollSeconds) || 15) * 1000;
   clearInterval(pollTimer);
   pollTimer = setInterval(() => { if (!document.hidden) pull(); }, every);
+  // Once only: "Try again" runs initSync again, and each run used to add
+  // another pair of listeners, so one return to the app read the board 2-3x.
+  if (listening) return;
+  listening = true;
   document.addEventListener("visibilitychange", () => { if (!document.hidden) pull(); });
   // A Home Screen app resumed from the page cache does not reliably fire
   // visibilitychange, so an open could otherwise show yesterday's board.
@@ -353,21 +404,25 @@ function foreignDepth(doc) {
 }
 
 /**
- * Does this device hold picks for its own player in a week where the board has
- * none at all for them? Nothing but a save that never landed produces that, so
- * those picks are this device's to send, not the board's to erase. Catches
- * phones that were left with week 9 picks before the pending flag existed.
+ * One-time handover from the old yes/no pending flag, which was set by every
+ * change including score updates, so it says almost nothing. Only an entry of
+ * this player's that the board has nothing at all for is treated as unsaved --
+ * that can only be a save that never landed -- and everything else defers to
+ * the board.
  */
-function orphaned(board, local) {
+function handOver(board) {
+  let legacy = false;
+  try { legacy = localStorage.getItem(PENDING_KEY) === "1"; localStorage.removeItem(PENDING_KEY); } catch {}
   const mine = actorId || getMe();
-  if (!mine) return false;
-  for (const [wk, w] of Object.entries(local.weeks || {})) {
-    const have = Object.keys(w.picks?.[mine] || {}).length;
-    const there = Object.keys(board.weeks?.[wk]?.picks?.[mine] || {}).length;
-    if (have && !there) return true;
-    if (w.lms?.[mine] && !board.weeks?.[wk]?.lms?.[mine]) return true;
+  if (!legacy || !mine) return;
+  const keys = [];
+  const full = (v) => v != null && v !== "" && (typeof v !== "object" || Object.keys(v).length > 0);
+  for (const [wk, w] of Object.entries(state.weeks || {})) {
+    for (const f of PLAYER_FIELDS) {
+      if (full(w[f]?.[mine]) && !full(board.weeks?.[wk]?.[f]?.[mine])) keys.push(`${wk}.${f}.${mine}`);
+    }
   }
-  return false;
+  if (keys.length) setDirty([...getDirty(), ...keys]);
 }
 
 /** Stamp the local copy newer than `after` and queue a save of it. */
@@ -377,30 +432,76 @@ function reassert(after) {
 }
 
 /**
+ * Game by game, whichever copy is further along: a game this phone already has
+ * as final is not put back to "in progress" by an older board. Same slate on
+ * both sides, so the order and ids match; anything that does not line up keeps
+ * the board's copy.
+ */
+const STAGE = { pre: 0, in: 1, post: 2 };
+function laterGames(local, board) {
+  const mineById = new Map(local.map((g) => [g.id, g]));
+  return board.map((g) => {
+    const l = mineById.get(g.id);
+    return l && (STAGE[l.status] ?? 0) > (STAGE[g.status] ?? 0) ? l : g;
+  });
+}
+
+/**
  * Take everyone else's entries from `incoming`, keep our own from local. The
  * mirror of the server rule: nobody speaks for another player's picks, and this
  * device is the authority on its own.
  */
 function adopt(incoming) {
-  const mine = actorId || getMe();
   const next = JSON.parse(JSON.stringify(incoming));
+  next.weeks = next.weeks || {};
   for (const [wk, w] of Object.entries(state.weeks || {})) {
-    const into = next.weeks?.[wk];
-    if (!into) { next.weeks = next.weeks || {}; next.weeks[wk] = w; continue; }
-    if (mine) {
-      if (w.picks?.[mine]) { into.picks = into.picks || {}; into.picks[mine] = w.picks[mine]; }
-      if (w.lms?.[mine]) { into.lms = into.lms || {}; into.lms[mine] = w.lms[mine]; }
-      if (w.brown?.[mine]) { into.brown = into.brown || {}; into.brown[mine] = w.brown[mine]; }
-      if (w.dupPrefs?.[mine]) { into.dupPrefs = into.dupPrefs || {}; into.dupPrefs[mine] = w.dupPrefs[mine]; }
-    }
+    const into = next.weeks[wk];
+    if (!into) { next.weeks[wk] = structuredClone(w); continue; }
+    const dropped = [...new Set([...(into.dropped || []), ...(w.dropped || [])])];
+    if (dropped.length) into.dropped = dropped;
+    if (w.brownFinal) into.brownFinal = true;
     if ((w.games || []).length > (into.games || []).length) into.games = w.games;
+    else if ((w.games || []).length === (into.games || []).length) into.games = laterGames(w.games || [], into.games || []);
+    // The box score belongs to the table, not to a player, so it used to be
+    // dropped here along with everything else that was not "mine". A save
+    // refused as stale then threw away a box score this phone had just read.
+    // Keep ours when theirs has none, the way the board's own merge does.
+    if (!Object.keys(into.brownStats || {}).length && Object.keys(w.brownStats || {}).length) into.brownStats = w.brownStats;
   }
-  if (mine && state.sideBet?.predictions?.[mine]) {
-    next.sideBet = next.sideBet || { predictions: {}, actual: null };
-    next.sideBet.predictions = next.sideBet.predictions || {};
-    next.sideBet.predictions[mine] = state.sideBet.predictions[mine];
+  if (!(next.brownsRoster || []).length && (state.brownsRoster || []).length) next.brownsRoster = state.brownsRoster;
+  // Then exactly what this device edited and the board has not taken yet --
+  // whoever it belongs to, and including a deliberate clear.
+  next.sideBet = next.sideBet || { predictions: {}, actual: null };
+  next.sideBet.predictions = next.sideBet.predictions || {};
+  const weekOf = (wk) => next.weeks[wk] || (next.weeks[wk] = { games: [], picks: {}, lms: {}, brown: {} });
+  for (const key of getDirty()) {
+    const [a, b, c] = key.split(".");
+    if (a === "adjustments") next.adjustments = structuredClone(state.adjustments || []);
+    else if (a === "actual") next.sideBet.actual = structuredClone(state.sideBet?.actual ?? null);
+    else if (a === "pred") next.sideBet.predictions[b] = structuredClone(state.sideBet?.predictions?.[b] ?? null);
+    else if (b === "game") {
+      const mineG = (state.weeks?.[a]?.games || []).find((g) => g.id === c);
+      const into = weekOf(a);
+      if (mineG) into.games = (into.games || []).some((g) => g.id === c)
+        ? into.games.map((g) => (g.id === c ? structuredClone(mineG) : g)) : [...(into.games || []), structuredClone(mineG)];
+    } else if (PLAYER_FIELDS.includes(b)) {
+      const into = weekOf(a);
+      into[b] = into[b] || {};
+      const v = state.weeks?.[a]?.[b]?.[c];
+      if (v === undefined) delete into[b][c]; else into[b][c] = structuredClone(v);
+    }
   }
+  for (const w of Object.values(next.weeks)) dropGames(w);
   applyRemote(next);
+}
+
+/** Take a dropped game out of a week, and everybody's pick on it. */
+export function dropGames(w) {
+  const gone = new Set(w?.dropped || []);
+  if (!gone.size) return w;
+  w.games = (w.games || []).filter((g) => !gone.has(g.id));
+  for (const by of Object.values(w.picks || {})) for (const id of gone) if (by) delete by[id];
+  return w;
 }
 
 async function pull() {
@@ -448,7 +549,8 @@ async function pushRemote() {
     // is newer and hands the winner back; take it rather than carrying on with a
     // copy that has already been superseded.
     const sentAt = edits;
-    const reply = await backend.write(state);
+    const owned = getDirty();
+    const reply = await backend.write(state, owned);
     if (reply?.stale) {
       // Not saved: the board holds a newer copy. Take everyone else's entries
       // from it, keep ours, and send again stamped after it -- a few times at
@@ -465,7 +567,7 @@ async function pushRemote() {
     if (saveError) { saveError = ""; emit(); }
     // Saved. Only now is nothing pending -- unless another edit came in while
     // this one was in flight, which its own save will carry.
-    if (edits === sentAt) setPending(false);
+    if (edits === sentAt) setDirty([]);
     if (reply?.state) {
       // The board merged our save into something fuller. Take it, or this
       // device sits on its own partial copy: the timestamps now match, so no
@@ -556,7 +658,7 @@ function sheetBackend(conf) {
       }
       return body.state ? { state: body.state, updatedAt: body.updatedAt } : null;
     },
-    async write(next) {
+    async write(next, owned = []) {
       // text/plain keeps this a "simple" request, so the browser skips the
       // preflight that Apps Script will not answer.
       const res = await fetch(url, {
@@ -565,7 +667,14 @@ function sheetBackend(conf) {
         // Whose save this is. The script replaces only this player's entries and
         // merely adds to everyone else's, so one device can never delete another
         // player's picks by not knowing about them.
-        body: JSON.stringify({ season, updatedAt: next.updatedAt, actor: actorId, state: next }),
+        //
+        // `owned` lists exactly the entries this device edited, and only those
+        // are replaced; an up-to-date board ignores everything else this save
+        // says about any player. `actor` is for a board still running the
+        // script from before that: it replaces all of the actor's entries, so
+        // it is only named when this save actually carries an edit of theirs.
+        body: JSON.stringify({ season, updatedAt: next.updatedAt, state: next, owned,
+          actor: owned.some((k) => k.endsWith(`.${actorId}`)) ? actorId : "" }),
       });
       if (!res.ok) throw new Error(`Sheet write failed (${res.status})`);
       const body = await res.json().catch(() => ({}));
@@ -577,7 +686,8 @@ function sheetBackend(conf) {
 
 // ---- Supabase --------------------------------------------------------------
 function supabaseBackend(conf) {
-    return {
+  let sb = null;   // was never declared: a ReferenceError the moment Supabase was configured
+  return {
     name: "supabase",
     async open() {
       await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js");

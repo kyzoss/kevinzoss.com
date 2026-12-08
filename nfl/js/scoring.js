@@ -134,6 +134,21 @@ function weekDate(week, days, cfg) {
 }
 
 /**
+ * Which week it is, on the pool's clock: a week runs from Tuesday midnight
+ * Pacific. The phone's own midnight moved an Eastern or European phone on to
+ * the next week before Monday night's game had finished.
+ */
+export function weekAt(now, cfg) {
+  let week = 1;
+  for (let n = 2; n <= (cfg.weeks || 18); n++) {
+    const d = weekDate(n, 0, cfg);
+    if (!d || now < zonedInstant(d, poolZone(cfg))) break;
+    week = n;
+  }
+  return week;
+}
+
+/**
  * When week N's lines freeze. Anchored to the week's Tuesday like everything
  * else, then offset -- the pool locks at the end of Wednesday, because that is
  * when every game reliably has a number. Locking earlier leaves games unlined,
@@ -693,7 +708,9 @@ export function scoreBrownLine(line, cfg) {
   for (const [stat, rule] of Object.entries(table)) {
     const n = Number(line?.[stat] || 0);
     if (!n) continue;
-    const pts = rule.per ? Math.floor(n / rule.per) * (rule.points ?? 1) : n * (rule.each ?? 0);
+    // Whole units, remainder thrown away -- toward zero, so -3 rushing yards is
+    // 0 rather than -1 (floor took a full point off a run that lost a yard).
+    const pts = rule.per ? Math.trunc(n / rule.per) * (rule.points ?? 1) : n * (rule.each ?? 0);
     if (!pts) continue;
     total += pts;
     parts.push({ stat, n, pts });
@@ -815,12 +832,19 @@ export function brownOfWeek(state, cfg) {
       totals[p.id].points += total;
       if (total > best) best = total;
     }
-    const settled = Object.values(scored).some((s) => s.points != null);
-    const winners = settled ? Object.entries(scored).filter(([, s]) => s.points === best).map(([id]) => id) : [];
+    const anyScored = Object.values(scored).some((s) => s.points != null);
+    // Who is ahead, from the first stat in. Who has WON waits for the final:
+    // the money tab used to pay the pot to whoever led at the time it looked,
+    // mid-game, and a touchdown on the last drive did not take it back.
+    const leaders = anyScored ? Object.entries(scored).filter(([, s]) => s.points === best).map(([id]) => id) : [];
+    const team = cfg.sideBet?.team || "CLE";
+    const game = (wk.games || []).find((g) => g.home === team || g.away === team);
+    const settled = anyScored && Boolean(game && isFinal(game));
+    const winners = settled ? leaders : [];
     const payouts = {};
     if (winners.length) splitAmong(payouts, winners, weekPot);
     for (const [id, amt] of Object.entries(payouts)) { totals[id].won += amt; totals[id].weeks++; }
-    rows[w] = { week: w, picks: scored, best: settled ? best : null, winners, payouts, pot: weekPot, fromBye, settled };
+    rows[w] = { week: w, picks: scored, best: anyScored ? best : null, leaders, winners, payouts, pot: weekPot, fromBye, settled };
   }
   for (const p of state.players) totals[p.id].paid = pot / state.players.length * Object.keys(rows).length;
   return { rows, totals, pot };
