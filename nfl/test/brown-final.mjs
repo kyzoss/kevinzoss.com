@@ -23,7 +23,9 @@ const seed={v:1,season:2026,
     // Judkins takes it at 23; Jeudy, picked by nobody, went off for more, which
     // is exactly the thing the Browns page has to show.
     brownStats:{'2':{rushYards:87,rushTD:1},'3':{recYards:50,receptions:4},'4':{recYards:31,receptions:3},
-                '5':{pat:2,fg:1},'6':{recYards:120,receptions:9,recTD:1},'1':{passYards:249,completions:22,passTD:2}}}},
+                '5':{pat:2,fg:1},'6':{recYards:120,receptions:9,recTD:1},'1':{passYards:249,completions:22,passTD:2}},
+    // read after the final whistle, which is what lets the week pay
+    brownFinal:true}},
   sideBet:{predictions:{},actual:null},adjustments:[],updatedAt:1};
 const AT=Date.parse('2026-09-13T22:00:00Z');
 const b=await chromium.launch({executablePath:'/opt/pw-browsers/chromium'});

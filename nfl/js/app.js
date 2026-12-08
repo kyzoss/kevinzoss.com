@@ -1,10 +1,10 @@
-import * as S from "./store.js?v=551ee1b2";
-import * as SC from "./scoring.js?v=551ee1b2";
-import { TEAMS, teamLogo, logoAttrs, teamColor, teamName } from "./teams.js?v=551ee1b2";
-import { fetchWeek } from "./espn.js?v=551ee1b2";
+import * as S from "./store.js?v=5cd5ef6b";
+import * as SC from "./scoring.js?v=5cd5ef6b";
+import { TEAMS, teamLogo, logoAttrs, teamColor, teamName } from "./teams.js?v=5cd5ef6b";
+import { fetchWeek } from "./espn.js?v=5cd5ef6b";
 import * as BR from "./browns.js?v=dev";
-import { fetchSpreads } from "./odds.js?v=551ee1b2";
-import { esc, fmtKick, fmtDayHeading, dayKey, fmtRange, toast, openModal, closeModal, modalOpen, modalHead, icon } from "./ui.js?v=551ee1b2";
+import { fetchSpreads } from "./odds.js?v=5cd5ef6b";
+import { esc, fmtKick, fmtDayHeading, dayKey, fmtRange, toast, openModal, closeModal, modalOpen, modalHead, icon } from "./ui.js?v=5cd5ef6b";
 
 const cfg = window.POOL_CONFIG;
 const app = document.getElementById("app");
@@ -94,9 +94,13 @@ async function pullSlate(week, { lines = true, forceLines = false, quiet = false
       if (!g) { g = { id, spread: null, manualSpread: false }; wk.games.push(g); added++; }
       g.id = id;
       Object.assign(g, {
-        espnId: f.espnId, kickoff: f.kickoff, home: f.home, away: f.away, status: f.status,
-        homeScore: f.homeScore, awayScore: f.awayScore, clock: f.clock, homeRecord: f.homeRecord, awayRecord: f.awayRecord, broadcast: f.broadcast,
+        espnId: f.espnId, kickoff: f.kickoff, home: f.home, away: f.away,
+        clock: f.clock, homeRecord: f.homeRecord, awayRecord: f.awayRecord, broadcast: f.broadcast,
       });
+      // A score the commissioner set by hand stays until he changes it. The
+      // feed used to put a postponed game back to "postponed" a minute after
+      // he had finished it by hand.
+      if (!g.manualScore) Object.assign(g, { status: f.status, homeScore: f.homeScore, awayScore: f.awayScore });
       // Lines: the pool plays one number, and once the week's lines lock it does
       // not move at all. That last part used to have a hole -- a game with no
       // line yet could still be given one afterwards -- and a line appearing
@@ -107,8 +111,10 @@ async function pullSlate(week, { lines = true, forceLines = false, quiet = false
       const canSet = forceLines || (!locked && (!frozenByGame || g.spread == null));
       if (!canSet) continue;
       const o = odds?.games.find((x) => x.home === g.home && x.away === g.away && Math.abs(new Date(x.commence) - new Date(g.kickoff)) < 3 * 86400e3);
-      if (o && o.spread != null) { if (g.spread !== o.spread) lined++; g.spread = o.spread; g.book = o.book; }
-      else if (g.spread == null && f.spread != null) { g.spread = f.spread; g.book = "ESPN"; lined++; }
+      // lineAt: when this game's number last moved, so the board can tell a
+      // fresh line from a stale phone's copy of an older one.
+      if (o && o.spread != null) { if (g.spread !== o.spread) { lined++; g.lineAt = Date.now(); } g.spread = o.spread; g.book = o.book; }
+      else if (g.spread == null && f.spread != null) { g.spread = f.spread; g.book = "ESPN"; g.lineAt = Date.now(); lined++; }
     }
     wk.games.sort((a, b) => new Date(a.kickoff) - new Date(b.kickoff));
     const changed = JSON.stringify(wk.games) !== before;
@@ -235,6 +241,7 @@ async function refreshScores(week, quiet = true) {
 // not pool data, and it must not sync round the table as though it were.
 const brownPulled = new Map();
 const brownFinalPulled = new Set();   // weeks read at least once since their game went final
+const brownSeq = new Map();           // newest read started, per week
 const brownShape = new Map();
 // When we last chased a week's unfinished scores, so opening a week does not
 // re-ask ESPN on every render.
@@ -272,9 +279,14 @@ async function refreshBrownStats(week) {
   if (!firstFinal && Date.now() - last < (live ? BROWN_LIVE_MS : BROWN_IDLE_MS)) return;
   brownPulled.set(week, Date.now());
   if (!live) brownFinalPulled.add(week);
+  // Reads can overlap -- a live one still in flight when the final one starts
+  // -- and the older must not land last and stand as the final box score.
+  const seq = (brownSeq.get(week) || 0) + 1;
+  brownSeq.set(week, seq);
   let lines, shape;
   try {
     ({ lines, shape } = await BR.fetchGameLines(game.espnId, cfg.sideBet?.team || "CLE"));
+    if (brownSeq.get(week) !== seq) return;
   } catch (e) {
     // Say what went wrong where the commissioner can see it, and let the next
     // chase (a minute on, or the next open) try again.
@@ -1497,8 +1509,8 @@ function scoreModal(gameId) {
   openModal(`${modalHead(`${g.away} @ ${g.home} · score`)}<form data-form="score" data-game="${g.id}">
     <div class="fields"><label class="field-row"><span>${esc(g.away)}</span><input class="input" name="away" type="number" min="0" inputmode="numeric" value="${g.awayScore ?? ""}"></label>
     <label class="field-row"><span>${esc(g.home)}</span><input class="input" name="home" type="number" min="0" inputmode="numeric" value="${g.homeScore ?? ""}"></label>
-    <label class="field-row"><span>Status</span><select class="input" name="status"><option value="pre" ${g.status === "pre" ? "selected" : ""}>Not started</option><option value="in" ${g.status === "in" ? "selected" : ""}>In progress</option><option value="post" ${g.status === "post" ? "selected" : ""}>Final</option></select></label></div>
-    <p class="mute" style="font-size:12px;margin:10px 0 0">Refreshing from ESPN will overwrite this once the feed catches up.</p>
+    <label class="field-row"><span>Status</span><select class="input" name="status"><option value="pre" ${g.status === "pre" ? "selected" : ""}>Not started</option><option value="in" ${g.status === "in" ? "selected" : ""}>In progress</option><option value="post" ${g.status === "post" ? "selected" : ""}>Final</option><option value="postponed" ${g.status === "postponed" ? "selected" : ""}>Postponed</option></select></label></div>
+    <p class="mute" style="font-size:12px;margin:10px 0 0">A score set here stays; ESPN no longer changes this game until you do.</p>
     <div class="form__actions"><button type="button" class="btn" data-action="modal-close">Cancel</button><button class="btn btn--primary" type="submit">Save</button></div></form>`);
 }
 /**
@@ -1667,7 +1679,7 @@ document.addEventListener("click", async (e) => {
     }
     case "edit-line": lineModal(el.dataset.game); break;   // also reached from the row menu
     case "edit-score": scoreModal(el.dataset.game); break;
-    case "line-clear": S.update((d) => { const g = d.weeks[ui.week].games.find((x) => x.id === el.dataset.game); if (g) { g.spread = null; g.manualSpread = false; g.book = null; } }); closeModal(); break;
+    case "line-clear": S.update((d) => { const g = d.weeks[ui.week].games.find((x) => x.id === el.dataset.game); if (g) { g.spread = null; g.manualSpread = false; g.book = null; g.lineAt = Date.now(); } }); closeModal(); break;
     case "del-game": if (confirm("Remove this game and everyone's picks on it?")) S.update((d) => {
       // Remembered as dropped, so the board and the next score pull agree it is
       // gone. Taking it out of the list alone was undone by the very next save.
@@ -1703,7 +1715,7 @@ document.addEventListener("submit", (e) => {
   switch (form.dataset.form) {
     case "line": {
       const pts = num("pts");
-      S.update((d) => { const g = d.weeks[ui.week].games.find((x) => x.id === form.dataset.game); if (!g) return false; g.spread = pts == null ? null : (f.get("fav") === "home" ? -Math.abs(pts) : Math.abs(pts)); g.manualSpread = true; g.book = "Commish"; });
+      S.update((d) => { const g = d.weeks[ui.week].games.find((x) => x.id === form.dataset.game); if (!g) return false; g.spread = pts == null ? null : (f.get("fav") === "home" ? -Math.abs(pts) : Math.abs(pts)); g.manualSpread = true; g.book = "Commish"; g.lineAt = Date.now(); });
       break;
     }
     case "score": {

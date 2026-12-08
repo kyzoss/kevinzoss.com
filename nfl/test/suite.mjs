@@ -688,14 +688,14 @@ console.log("— brown of the week");
   const t = blank();
   t.weeks[1] = { games: [g("CLE","BAL",-3,20,17)], picks: {}, lms: {},
     brown: { kz: "chubb", az: "chubb", jv: "cooper", hz: "cooper" },
-    brownStats: { chubb: { rushYards: 87, rushTD: 1 }, cooper: { recYards: 50, receptions: 4 } } };
+    brownStats: { chubb: { rushYards: 87, rushTD: 1 }, cooper: { recYards: 50, receptions: 4 } }, brownFinal: true };
   const bow = SC.brownOfWeek(t, cfg);
   eq("the pot is everyone's dollar", bow.rows[1].pot, cfg.brownOfWeek.perPlayer * 4);
   eq("best score wins", bow.rows[1].best, 23);
   eq("both on the winner split it", bow.rows[1].payouts, { az: 2, kz: 2 });
   const all = blank();
   all.weeks[1] = { games: [g("CLE","BAL",-3,20,17)], picks: {}, lms: {},
-    brown: { kz: "x", az: "x", jv: "x", hz: "x" }, brownStats: { x: { rushTD: 1 } } };
+    brown: { kz: "x", az: "x", jv: "x", hz: "x" }, brownStats: { x: { rushTD: 1 } }, brownFinal: true };
   eq("all four on one man get their dollar back",
      SC.brownOfWeek(all, cfg).rows[1].payouts, { az: 1, kz: 1, jv: 1, hz: 1 });
   const none = blank();
@@ -727,6 +727,7 @@ console.log("— brown of the week");
   dbl.weeks[12].games = [g("CLE","PIT",-3,20,17)];
   dbl.weeks[12].brown = { kz: "chubb", az: "cooper" };
   dbl.weeks[12].brownStats = { chubb: { rushTD: 1 }, cooper: { receptions: 1 } };
+  dbl.weeks[12].brownFinal = true;
   eq("the winner takes both weeks", SC.brownOfWeek(dbl, cfg).rows[12].payouts, { kz: weekly * 2 });
   const tie = JSON.parse(JSON.stringify(dbl)); tie.weeks[12].brown.az = "chubb";
   eq("a tie splits the double", SC.brownOfWeek(tie, cfg).rows[12].payouts, { az: weekly, kz: weekly });
@@ -742,6 +743,9 @@ console.log("— brown of the week");
   eq("mid-game the leader is leading", midRow.leaders, ["az", "kz"]);
   eq("but nobody has won yet", [midRow.winners, midRow.payouts, midRow.settled], [[], {}, false]);
   eq("and the money tab pays nothing yet", SC.ledger(mid, cfg).totals.kz.brownWon, 0);
+  // final on the scoreboard, but the box score is still the last live read
+  const unread = JSON.parse(JSON.stringify(t)); unread.weeks = { 99: { ...unread.weeks[1], brownFinal: false } };
+  eq("a final game pays only once its box score is read after the final", SC.brownOfWeek(unread, { ...cfg, weeks: 99 }).rows[99].payouts, {});
   // whole units, remainder thrown away toward zero
   eq("-3 rushing yards is 0, not -1", SC.scoreBrownLine({ rushYards: -3 }, cfg).total, 0);
   eq("-6 rushing yards is -1", SC.scoreBrownLine({ rushYards: -6 }, cfg).total, -1);

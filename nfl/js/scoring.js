@@ -839,7 +839,9 @@ export function brownOfWeek(state, cfg) {
     const leaders = anyScored ? Object.entries(scored).filter(([, s]) => s.points === best).map(([id]) => id) : [];
     const team = cfg.sideBet?.team || "CLE";
     const game = (wk.games || []).find((g) => g.home === team || g.away === team);
-    const settled = anyScored && Boolean(game && isFinal(game));
+    // ...and for the box score read after it ended (brownFinal), so the last
+    // live read never pays. Weeks before last week predate that mark.
+    const settled = anyScored && Boolean(game && isFinal(game)) && Boolean(wk.brownFinal || w < weekAt(Date.now(), cfg) - 1);
     const winners = settled ? leaders : [];
     const payouts = {};
     if (winners.length) splitAmong(payouts, winners, weekPot);

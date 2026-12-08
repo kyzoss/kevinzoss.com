@@ -47,23 +47,48 @@ function setDirty(keys) {
 export function hasPending() { return getDirty().length > 0; }
 
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+/** What of a game was set by hand. Everything else is the feed's. */
+function manualView(g) {
+  if (!g) return null;
+  return {
+    line: g.manualSpread ? [g.spread ?? null, g.book ?? null] : null,
+    score: g.manualScore ? [g.awayScore ?? null, g.homeScore ?? null, g.status ?? null] : null,
+  };
+}
+
 /** Which entries an edit changed: the keys a save will claim. */
 function editedKeys(prev, next) {
   const out = [];
   const weeks = new Set([...Object.keys(prev.weeks || {}), ...Object.keys(next.weeks || {})]);
   for (const wk of weeks) {
     const a = prev.weeks?.[wk] || {}, b = next.weeks?.[wk] || {};
+    const gone = new Set(b.dropped || []);
     for (const f of PLAYER_FIELDS) {
       const ids = new Set([...Object.keys(a[f] || {}), ...Object.keys(b[f] || {})]);
-      for (const pid of ids) if (!same(a[f]?.[pid], b[f]?.[pid])) out.push(`${wk}.${f}.${pid}`);
+      for (const pid of ids) {
+        if (f !== "picks") { if (!same(a[f]?.[pid], b[f]?.[pid])) out.push(`${wk}.${f}.${pid}`); continue; }
+        // Picks are claimed one game at a time. Claiming a player's whole week
+        // let a phone that was behind wipe picks made since on another device
+        // with a single tap. A pick removed only because its game was dropped
+        // is not anybody's edit: the board drops those picks itself.
+        const ga = a.picks?.[pid] || {}, gb = b.picks?.[pid] || {};
+        for (const gid of new Set([...Object.keys(ga), ...Object.keys(gb)])) {
+          if (ga[gid] !== gb[gid] && !(gone.has(gid) && gb[gid] == null)) out.push(`${wk}.picks.${pid}.${gid}`);
+        }
+      }
     }
-    // A line or score set by hand. A feed's numbers are not anybody's edit.
+    // A line or score set by hand -- judged on the hand-set values themselves,
+    // so a feed refresh of a game that happens to carry a hand-set line is not
+    // an edit, and never turns into a claim.
     const before = new Map((a.games || []).map((g) => [g.id, g]));
     for (const g of b.games || []) {
-      const o = before.get(g.id);
-      const manual = g.manualSpread || g.manualScore || o?.manualSpread || o?.manualScore;
-      if (manual && !same(o, g)) out.push(`${wk}.game.${g.id}`);
+      if (!same(manualView(before.get(g.id)), manualView(g))) out.push(`${wk}.game.${g.id}`);
     }
+    // The commissioner's week-level calls: locking or reopening the lines, and
+    // dropping a game. Claimed so a failed save is retried and a stale phone
+    // cannot put them back.
+    if (!same(a.linesLocked, b.linesLocked)) out.push(`${wk}.linesLocked`);
+    if (!same(a.dropped, b.dropped)) out.push(`${wk}.dropped`);
   }
   const preds = new Set([...Object.keys(prev.sideBet?.predictions || {}), ...Object.keys(next.sideBet?.predictions || {})]);
   for (const pid of preds) if (!same(prev.sideBet?.predictions?.[pid], next.sideBet?.predictions?.[pid])) out.push(`pred.${pid}`);
@@ -147,7 +172,10 @@ export function update(fn, { silent = false } = {}) {
   const next = structuredClone(state);
   const r = fn(next);
   if (r === false) return;
-  next.updatedAt = Date.now();
+  // Always later than the copy this edit was made on. A board stamped a little
+  // in this phone's future (another phone's clock runs fast) used to refuse
+  // every edit made here as stale, costing a round trip each time.
+  next.updatedAt = Math.max(Date.now(), Number(state.updatedAt || 0) + 1);
   const prev = state;
   state = next;
   if (!applyingRemote) {
@@ -171,6 +199,7 @@ function persist() {
 }
 
 export function replaceState(next) {
+  setDirty([]);   // an import is this device's copy, not a list of edits to claim
   state = migrate(next);
   state.updatedAt = Date.now();
   persist();
@@ -224,6 +253,7 @@ function countPicks(s) {
 }
 
 export function resetState() {
+  setDirty([]);
   state = defaultState();
   state.updatedAt = Date.now();
   persist();
@@ -417,9 +447,15 @@ function handOver(board) {
   if (!legacy || !mine) return;
   const keys = [];
   const full = (v) => v != null && v !== "" && (typeof v !== "object" || Object.keys(v).length > 0);
+  // This week and later only: an older week is settled, and a blank there may
+  // be a clear made on purpose on another device.
+  const thisWeek = Math.floor((Date.now() - Date.parse(`${cfg.week1Tuesday}T08:00:00Z`)) / 604800000) + 1;
   for (const [wk, w] of Object.entries(state.weeks || {})) {
+    if (Number(wk) < thisWeek) continue;
     for (const f of PLAYER_FIELDS) {
-      if (full(w[f]?.[mine]) && !full(board.weeks?.[wk]?.[f]?.[mine])) keys.push(`${wk}.${f}.${mine}`);
+      if (!full(w[f]?.[mine]) || full(board.weeks?.[wk]?.[f]?.[mine])) continue;
+      if (f === "picks") for (const gid of Object.keys(w.picks[mine])) keys.push(`${wk}.picks.${mine}.${gid}`);
+      else keys.push(`${wk}.${f}.${mine}`);
     }
   }
   if (keys.length) setDirty([...getDirty(), ...keys]);
@@ -437,12 +473,19 @@ function reassert(after) {
  * both sides, so the order and ids match; anything that does not line up keeps
  * the board's copy.
  */
-const STAGE = { pre: 0, in: 1, post: 2 };
+// "postponed" ranks with "post": it is the feed's last word on that game, and a
+// stale "pre" or "in" copy must not bring it back.
+const STAGE = { pre: 0, in: 1, post: 2, postponed: 2 };
 function laterGames(local, board) {
   const mineById = new Map(local.map((g) => [g.id, g]));
   return board.map((g) => {
     const l = mineById.get(g.id);
-    return l && (STAGE[l.status] ?? 0) > (STAGE[g.status] ?? 0) ? l : g;
+    if (!l) return g;
+    const pick = (STAGE[l.status] ?? 0) > (STAGE[g.status] ?? 0) ? { ...l } : { ...g };
+    // and the newer line, whichever copy has it
+    const newer = (l.lineAt || 0) > (g.lineAt || 0) ? l : g;
+    if (!pick.manualSpread) { pick.spread = newer.spread; pick.book = newer.book; pick.lineAt = newer.lineAt; }
+    return pick;
   });
 }
 
@@ -459,9 +502,12 @@ function adopt(incoming) {
     if (!into) { next.weeks[wk] = structuredClone(w); continue; }
     const dropped = [...new Set([...(into.dropped || []), ...(w.dropped || [])])];
     if (dropped.length) into.dropped = dropped;
-    if (w.brownFinal) into.brownFinal = true;
     if ((w.games || []).length > (into.games || []).length) into.games = w.games;
     else if ((w.games || []).length === (into.games || []).length) into.games = laterGames(w.games || [], into.games || []);
+    // A box score read after the final is never replaced by one that was not.
+    if (w.brownFinal && !into.brownFinal && Object.keys(w.brownStats || {}).length) {
+      into.brownStats = w.brownStats; into.brownFinal = true;
+    }
     // The box score belongs to the table, not to a player, so it used to be
     // dropped here along with everything else that was not "mine". A save
     // refused as stale then threw away a box score this phone had just read.
@@ -475,7 +521,7 @@ function adopt(incoming) {
   next.sideBet.predictions = next.sideBet.predictions || {};
   const weekOf = (wk) => next.weeks[wk] || (next.weeks[wk] = { games: [], picks: {}, lms: {}, brown: {} });
   for (const key of getDirty()) {
-    const [a, b, c] = key.split(".");
+    const [a, b, c, d] = key.split(".");
     if (a === "adjustments") next.adjustments = structuredClone(state.adjustments || []);
     else if (a === "actual") next.sideBet.actual = structuredClone(state.sideBet?.actual ?? null);
     else if (a === "pred") next.sideBet.predictions[b] = structuredClone(state.sideBet?.predictions?.[b] ?? null);
@@ -484,11 +530,21 @@ function adopt(incoming) {
       const into = weekOf(a);
       if (mineG) into.games = (into.games || []).some((g) => g.id === c)
         ? into.games.map((g) => (g.id === c ? structuredClone(mineG) : g)) : [...(into.games || []), structuredClone(mineG)];
+    } else if (b === "picks" && d !== undefined) {
+      const into = weekOf(a);
+      into.picks = into.picks || {};
+      const v = state.weeks?.[a]?.picks?.[c]?.[d];
+      const by = { ...(into.picks[c] || {}) };
+      if (v == null) delete by[d]; else by[d] = v;
+      into.picks[c] = by;
     } else if (PLAYER_FIELDS.includes(b)) {
       const into = weekOf(a);
       into[b] = into[b] || {};
       const v = state.weeks?.[a]?.[b]?.[c];
       if (v === undefined) delete into[b][c]; else into[b][c] = structuredClone(v);
+    } else if (b && c === undefined) {
+      // a week-level call such as linesLocked; `dropped` is unioned above
+      if (b !== "dropped") { const v = state.weeks?.[a]?.[b]; const into = weekOf(a); if (v === undefined) delete into[b]; else into[b] = structuredClone(v); }
     }
   }
   for (const w of Object.values(next.weeks)) dropGames(w);
@@ -674,7 +730,7 @@ function sheetBackend(conf) {
         // script from before that: it replaces all of the actor's entries, so
         // it is only named when this save actually carries an edit of theirs.
         body: JSON.stringify({ season, updatedAt: next.updatedAt, state: next, owned,
-          actor: owned.some((k) => k.endsWith(`.${actorId}`)) ? actorId : "" }),
+          actor: owned.some((k) => { const p = k.split("."); return (p[0] === "pred" ? p[1] : p[2]) === actorId; }) ? actorId : "" }),
       });
       if (!res.ok) throw new Error(`Sheet write failed (${res.status})`);
       const body = await res.json().catch(() => ({}));

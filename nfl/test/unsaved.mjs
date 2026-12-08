@@ -116,11 +116,16 @@ console.log("— a phone left holding unsaved picks under the old yes/no flag");
 disk.clear();
 disk.set("pickem:pending:2026", "1");
 board = { state: base(5000, JSON.parse(JSON.stringify(week8))), updatedAt: 5000 };
-disk.set("pickem:2026", JSON.stringify(base(3000, { ...JSON.parse(JSON.stringify(week8)), 9: { games: games9, picks: { kz: { "MIA@BUF": "away" } }, lms: {} } })));
+// the rescue covers this week and later only; an older week is settled
+const NOW_WK = Math.floor((Date.now() - Date.parse(`${cfg.week1Tuesday}T08:00:00Z`)) / 604800000) + 1;
+disk.set("pickem:2026", JSON.stringify(base(3000, { ...JSON.parse(JSON.stringify(week8)),
+  [NOW_WK]: { games: games9, picks: { kz: { "MIA@BUF": "away" } }, lms: {} },
+  7: { games: games9, picks: { kz: { "MIA@BUF": "home" } }, lms: {} } })));
 ({ S, poll } = await openApp("kz"));
 await wait();
-eq("its picks are kept though the board is newer", mine9(S), { "MIA@BUF": "away" });
-eq("and sent to the board", board.state.weeks[9]?.picks?.kz, { "MIA@BUF": "away" });
+eq("its picks are kept though the board is newer", S.getState().weeks[NOW_WK]?.picks?.kz, { "MIA@BUF": "away" });
+eq("and sent to the board", board.state.weeks[NOW_WK]?.picks?.kz, { "MIA@BUF": "away" });
+eq("but nothing from a week already played", board.state.weeks[7]?.picks?.kz ?? null, null);
 
 console.log("— but an untouched phone with nothing unsaved still defers to the board");
 disk.clear();
@@ -176,6 +181,29 @@ await wait();
 eq("the board has the clear", board.state.weeks[12].lms.az, null);
 await poll();
 eq("and the phone keeps it", S.getState().weeks[12].lms.az, null);
+
+console.log("— a tap on Sunday from a phone last opened Tuesday keeps Thursday's picks");
+disk.clear();
+const g15 = [{ id: "A@B", away: "A", home: "B", status: "pre" }, { id: "C@D", away: "C", home: "D", status: "pre" }, { id: "E@F", away: "E", home: "F", status: "pre" }];
+board = { state: base(40_000, { 15: { games: g15, picks: { kz: { "A@B": "home", "C@D": "away" } }, lms: {} } }), updatedAt: 40_000 };
+disk.set("pickem:2026", JSON.stringify(base(30_000, { 15: { games: g15, picks: { kz: {} }, lms: {} } })));
+({ S, poll } = await openApp("kz"));
+board = { state: { ...board.state, updatedAt: Date.now() + 90_000 }, updatedAt: Date.now() + 90_000 };   // and it moves on again
+S.update((d) => { d.weeks[15].picks.kz = { ...(d.weeks[15].picks.kz || {}), "E@F": "home" }; });
+await wait(); await wait();
+eq("all three picks on the board", board.state.weeks[15].picks.kz, { "A@B": "home", "C@D": "away", "E@F": "home" });
+
+console.log("— the commissioner removing a game does not claim anyone's picks");
+S.update((d) => { d.weeks[15].dropped = ["A@B"]; S.dropGames(d.weeks[15]); });
+await wait(); await wait();
+eq("the removal is the only claim it made", posts > 0 && board.state.weeks[15].dropped, ["A@B"]);
+eq("and the rest of Kevin's picks are intact", board.state.weeks[15].picks.kz, { "C@D": "away", "E@F": "home" });
+
+console.log("— a score refresh on a game with a hand-set line is not an edit");
+S.update((d) => { d.weeks[15].games[0].manualSpread = true; d.weeks[15].games[0].spread = -3; });
+await wait(); await wait();
+S.update((d) => { d.weeks[15].games[0].status = "in"; d.weeks[15].games[0].homeScore = 7; });
+eq("nothing pending after an automatic update", S.hasPending(), false);
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

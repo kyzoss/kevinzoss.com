@@ -24,7 +24,10 @@ for (const [label, opts] of [['mobile', devices['iPhone 13']], ['desktop', {view
   await c.route(/site\.api\.espn\.com|the-odds-api\.com|a\.espncdn\.com|script\.google\.com/,r=>r.abort());
   await c.addInitScript(([s,t])=>{ localStorage.setItem('pickem:me','hz'); localStorage.setItem('pickem:2026',s);
     const R=Date; class D extends R{constructor(...a){super(...(a.length?a:[t]));} static now(){return t;}} window.Date=D; },[JSON.stringify(seed),OPEN]);
-  const p=await c.newPage(); await p.goto(base); await p.waitForTimeout(900);
+  const p=await c.newPage(); await p.goto(base);
+  // wait for the slate itself, not a fixed 0.9s: under the full gate the page
+  // sometimes had not drawn yet, and the check failed on an empty screen
+  await p.waitForSelector('[data-row="SF@LAR"]', { timeout: 10000 }); await p.waitForTimeout(400);
   console.log(`\n== ${label}`);
   for (const id of ['TB@CIN','IND@MIA','SF@LAR','NYJ@TEN']) {
     const row = p.locator(`[data-row="${id}"]`);

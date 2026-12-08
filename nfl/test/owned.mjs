@@ -122,5 +122,24 @@ const doc = (weeks, extra = {}) => ({ v:1, season:2026, players:[{id:'kz'},{id:'
   eq("and stays dropped when a phone still has it", claimed(drop, doc({ 13: { games:[G('A@B','pre'),G('C@D','pre')] } }), []).weeks[13].games.map(g=>g.id), ['C@D']);
   eq("the box score and its final-read mark are kept", (() => { const x = claimed(doc({ 13: { brownStats:{p:{rushTD:1}}, brownFinal:true } }), doc({ 13: {} }), []).weeks[13]; return [Object.keys(x.brownStats), x.brownFinal]; })(), [['p'], true]);
 }
+{ // second review: picks per game, week values, lines by time, final box score, postponed
+  const stored = doc({ 15: { games:[G('A@B','pre'),G('C@D','pre'),G('E@F','pre')], picks:{ kz:{'A@B':'home','C@D':'away'} }, linesLocked:true, lastLinesPull:500 } });
+  const sunday = doc({ 15: { games:[G('A@B','pre'),G('C@D','pre'),G('E@F','pre')], picks:{ kz:{'E@F':'home'} }, linesLocked:false, lastLinesPull:400 } });
+  const m = claimed(stored, sunday, ['15.picks.kz.E@F']);
+  eq("a tap on one game claims that game only", m.weeks[15].picks.kz, {'A@B':'home','C@D':'away','E@F':'home'});
+  eq("a claimed unpick removes that game only", claimed(stored, doc({ 15: { picks:{ kz:{} } } }), ['15.picks.kz.A@B']).weeks[15].picks.kz, {'C@D':'away'});
+  eq("a stale phone cannot reopen locked lines", m.weeks[15].linesLocked, true);
+  eq("the commissioner's claimed reopen goes through", claimed(stored, sunday, ['15.linesLocked']).weeks[15].linesLocked, false);
+  eq("a timestamp keeps the later of the two", m.weeks[15].lastLinesPull, 500);
+  const lines = doc({ 15: { games:[G('A@B','pre',{spread:7.5,lineAt:2000})] } });
+  eq("an older line does not replace a newer one", claimed(lines, doc({ 15: { games:[G('A@B','pre',{spread:6.5,lineAt:1000})] } }), []).weeks[15].games[0].spread, 7.5);
+  eq("a newer line does", claimed(lines, doc({ 15: { games:[G('A@B','pre',{spread:8,lineAt:3000})] } }), []).weeks[15].games[0].spread, 8);
+  eq("with no time on either, the board keeps its own", claimed(doc({ 15: { games:[G('A@B','pre',{spread:7})] } }), doc({ 15: { games:[G('A@B','pre',{spread:6})] } }), []).weeks[15].games[0].spread, 7);
+  const fin = doc({ 13: { brownStats:{ p:{ rushTD:2 } }, brownFinal:true } });
+  eq("a mid-game box score cannot replace the final one", claimed(fin, doc({ 13: { brownStats:{ p:{ rushTD:1 } } } }), []).weeks[13].brownStats, { p:{ rushTD:2 } });
+  eq("nor through the old rule", box.__m(fin, doc({ 13: { brownStats:{ p:{ rushTD:1 } } } }), 'kz').weeks[13].brownStats, { p:{ rushTD:2 } });
+  eq("a postponed game is not put back to live", claimed(doc({ 13: { games:[G('A@B','postponed')] } }), doc({ 13: { games:[G('A@B','in')] } }), []).weeks[13].games[0].status, 'postponed');
+  eq("and live can become postponed", claimed(doc({ 13: { games:[G('A@B','in')] } }), doc({ 13: { games:[G('A@B','postponed')] } }), []).weeks[13].games[0].status, 'postponed');
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

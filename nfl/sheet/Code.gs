@@ -155,7 +155,8 @@ function mergeOwned_(stored, incoming, owner, deep) {
 }
 
 var PLAYER_FIELDS_ = ['picks', 'lms', 'brown', 'dupPrefs'];
-var STAGE_ = { pre: 0, 'in': 1, post: 2 };
+// postponed ranks with post: the feed's last word on a game, never undone by a stale copy
+var STAGE_ = { pre: 0, 'in': 1, post: 2, postponed: 2 };
 
 /**
  * Merge a save that says exactly what it edited.
@@ -193,7 +194,15 @@ function mergeClaimed_(stored, incoming, owned) {
     var w = {};
     for (k in a) w[k] = a[k];
     var special = { games: 1, picks: 1, lms: 1, brown: 1, dupPrefs: 1, brownStats: 1, dropped: 1, brownFinal: 1 };
-    for (k in b) if (!special[k]) w[k] = b[k];
+    // Other week values: a claimed one (the commissioner locking the lines)
+    // as sent; a timestamp, the later of the two; anything else stays as the
+    // board has it unless the board has none -- a stale phone's copy must not
+    // reopen a week the commissioner locked.
+    for (k in b) {
+      if (special[k]) continue;
+      if (claim[wk + '.' + k] || !(k in a)) w[k] = b[k];
+      else if (typeof a[k] === 'number' && typeof b[k] === 'number') w[k] = Math.max(a[k], b[k]);
+    }
     var dropped = {}, list = [];
     [a.dropped || [], b.dropped || []].forEach(function (d) { d.forEach(function (id) { if (!dropped[id]) { dropped[id] = true; list.push(id); } }); });
     if (list.length) w.dropped = list;
@@ -205,12 +214,30 @@ function mergeClaimed_(stored, incoming, owned) {
       for (pid in (a[f] || {})) ids[pid] = true;
       for (pid in (b[f] || {})) ids[pid] = true;
       for (pid in ids) {
-        if (!claim[wk + '.' + f + '.' + pid]) continue;
-        if (b[f] && Object.prototype.hasOwnProperty.call(b[f], pid)) into[pid] = b[f][pid]; else delete into[pid];
+        if (claim[wk + '.' + f + '.' + pid]) {
+          if (b[f] && Object.prototype.hasOwnProperty.call(b[f], pid)) into[pid] = b[f][pid]; else delete into[pid];
+          continue;
+        }
+        if (f !== 'picks') continue;
+        // Picks are claimed one game at a time ("13.picks.az.KC@DEN"), so a tap
+        // on one game cannot carry a stale copy of the rest of the week.
+        var mine = null, gid2, src = (b.picks && b.picks[pid]) || {};
+        var games = {};
+        for (gid2 in (a.picks && a.picks[pid]) || {}) games[gid2] = true;
+        for (gid2 in src) games[gid2] = true;
+        for (gid2 in games) {
+          if (!claim[wk + '.picks.' + pid + '.' + gid2]) continue;
+          if (!mine) { mine = {}; for (var g0 in (into[pid] || {})) mine[g0] = into[pid][g0]; }
+          if (src[gid2] != null) mine[gid2] = src[gid2]; else delete mine[gid2];
+        }
+        if (mine) into[pid] = mine;
       }
       w[f] = into;
     }
-    w.brownStats = Object.keys(b.brownStats || {}).length ? b.brownStats : (a.brownStats || {});
+    // A box score read after the final is never replaced by one that was not
+    // (a phone holding a mid-game copy, or an old export).
+    w.brownStats = (a.brownFinal && !b.brownFinal) ? (a.brownStats || {})
+      : Object.keys(b.brownStats || {}).length ? b.brownStats : (a.brownStats || {});
     if (a.brownFinal || b.brownFinal) w.brownFinal = true;
     if (list.length) {
       w.games = w.games.filter(function (g) { return !dropped[g.id]; });
@@ -250,8 +277,12 @@ function mergeGames_(ga, gb, wk, claim) {
     if (ss > sg) continue;
     var take = {};
     for (k in g) take[k] = g[k];
+    // The line: a hand-set one survives a feed copy; otherwise the newer of the
+    // two (lineAt), so a phone holding Monday's number cannot put it back over
+    // the line the week locked on. Without a time on either, the board keeps its own.
+    if (s.manualSpread && !g.manualSpread) { take.spread = s.spread; take.book = s.book; take.manualSpread = true; take.lineAt = s.lineAt; }
+    else if (!g.manualSpread && (s.lineAt || 0) >= (g.lineAt || 0)) { take.spread = s.spread; take.book = s.book; take.lineAt = s.lineAt; }
     if (ss === sg) {
-      if (s.manualSpread && !g.manualSpread) { take.spread = s.spread; take.book = s.book; take.manualSpread = true; }
       if (s.manualScore && !g.manualScore) { take.homeScore = s.homeScore; take.awayScore = s.awayScore; take.status = s.status; take.manualScore = true; }
     }
     byId[g.id] = take;
@@ -288,7 +319,9 @@ function mergeState_(stored, incoming, owner) {
     w.brown = mergeOwned_(a.brown, b.brown, owner, false);
     // The box score belongs to the table, not to anyone. Keep whichever
     // document has lines rather than letting a blank one erase them.
-    w.brownStats = Object.keys(b.brownStats || {}).length ? b.brownStats : (a.brownStats || {});
+    w.brownStats = (a.brownFinal && !b.brownFinal) ? (a.brownStats || {})
+      : Object.keys(b.brownStats || {}).length ? b.brownStats : (a.brownStats || {});
+    if (a.brownFinal || b.brownFinal) w.brownFinal = true;
     out.weeks[wk] = w;
   }
 
