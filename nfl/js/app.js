@@ -1,10 +1,10 @@
-import * as S from "./store.js?v=03f97601";
-import * as SC from "./scoring.js?v=03f97601";
-import { TEAMS, teamLogo, logoAttrs, teamColor, teamName } from "./teams.js?v=03f97601";
-import { fetchWeek } from "./espn.js?v=03f97601";
+import * as S from "./store.js?v=d08dad2b";
+import * as SC from "./scoring.js?v=d08dad2b";
+import { TEAMS, teamLogo, logoAttrs, teamColor, teamName } from "./teams.js?v=d08dad2b";
+import { fetchWeek } from "./espn.js?v=d08dad2b";
 import * as BR from "./browns.js?v=dev";
-import { fetchSpreads } from "./odds.js?v=03f97601";
-import { esc, fmtKick, fmtDayHeading, dayKey, fmtRange, toast, openModal, closeModal, modalOpen, modalHead, icon } from "./ui.js?v=03f97601";
+import { fetchSpreads } from "./odds.js?v=d08dad2b";
+import { esc, fmtKick, fmtDayHeading, dayKey, fmtRange, toast, openModal, closeModal, modalOpen, modalHead, icon } from "./ui.js?v=d08dad2b";
 
 const cfg = window.POOL_CONFIG;
 const app = document.getElementById("app");
@@ -290,10 +290,13 @@ async function refreshBrownStats(week) {
   } catch (e) {
     // Say what went wrong where the commissioner can see it, and let the next
     // chase (a minute on, or the next open) try again.
-    brownShape.set(week, `the read failed: ${e.message || e}`); render();
+    brownShape.set(week, `the read failed: ${e.message || e}`);
+    noteBrown(week, `read failed: ${e.message || e}`);
+    render();
     throw e;
   }
-  if (!Object.keys(lines).length) { brownShape.set(week, shape); render(); return; }
+  if (!Object.keys(lines).length) { brownShape.set(week, shape); noteBrown(week, `ESPN sent nothing usable: ${shape}`); render(); return; }
+  noteBrown(week, `read ${Object.keys(lines).length} players${SC.isFinal(game) ? " after the final" : " live"}; saving`);
   brownShape.delete(week);
   const final = SC.isFinal(game);
   const before = JSON.stringify(state.weeks?.[week]?.brownStats || {});
@@ -1314,8 +1317,18 @@ function renderBrownHistory(state) {
       <tbody>${body}</tbody></table></div>
     ${commish() ? `<div class="commish" style="margin-top:8px">
       <span class="commish__k">Commissioner</span>
-      <p>Scores come from the ESPN box score for that week's Browns game. Pull it once the game is final; every player's line is stored on the board so everyone sees the same numbers.</p>
+      <p>Scores come from the ESPN box score for that week's Browns game. Every phone reads it on its own when the app opens; this is for when that has not happened.</p>
+      ${(() => {
+        const missing = unscoredBrownWeeks(state);
+        if (!missing.length) return `<p class="mute" style="font-size:12px">Every finished Browns game has its box score.</p>`;
+        const saveWhy = S.lastSaveError();
+        return `<p style="font-size:13px"><b>Missing:</b> ${missing.map((w) => {
+          const n = brownNote(w);
+          return `week ${w}${n ? ` <span class="mute">(last try ${esc(new Date(n.at).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }))}: ${esc(n.what)})</span>` : ` <span class="mute">(not tried on this phone yet)</span>`}`;
+        }).join("; ")}${saveWhy ? `<br><span class="mute">Last save problem: ${esc(saveWhy)}</span>` : ""}</p>`;
+      })()}
       <div class="toolbar" style="margin:0">
+        <button class="btn btn--sm btn--px btn--primary" data-action="brown-missing">${icon("refresh")}Read missing box scores</button>
         <button class="btn btn--sm btn--px" data-action="brown-stats">${icon("refresh")}Pull week ${ui.week} box score</button>
         <button class="btn btn--sm btn--px" data-action="brown-roster">${icon("refresh")}Reload the roster</button>
       </div>
@@ -1667,6 +1680,7 @@ document.addEventListener("click", async (e) => {
     case "brown-pick": setBrown(el.dataset.who || null); break;
     case "brown-roster": loadRoster(); break;
     case "brown-stats": pullBrownStats(ui.week); break;
+    case "brown-missing": pullMissingBrown(); break;
     case "lms-open": lmsModal(); break;
     case "lms-pick": setLms(el.dataset.team || null); break;
     case "refresh": pullSlate(ui.week, { lines: !SC.weekGames(S.getState(), ui.week).length || ui.week === currentWeek() && SC.weekGames(S.getState(), ui.week).some((g) => g.spread == null && g.status === "pre") }); break;
@@ -1886,11 +1900,39 @@ async function pullBrownStats(week) {
     if (!n) { brownShape.set(week, shape); render(); throw new Error(`no ${cfg.sideBet?.team || "CLE"} lines — feed sent ${shape}`); }
     brownShape.delete(week);
     brownPulled.set(week, Date.now());
-    S.update((d) => { const wk = S.ensureWeek(d, week); wk.brownStats = lines; });
+    // Marked as read after the final, or under the rule that only a post-final
+    // read pays, the commissioner's own pull would never settle the week.
+    const final = SC.isFinal(game);
+    if (final) brownFinalPulled.add(week);
+    S.update((d) => { const wk = S.ensureWeek(d, week); wk.brownStats = lines; if (final) wk.brownFinal = true; });
+    noteBrown(week, `read ${n} players by hand`);
     toast(`${n} player lines stored for week ${week}.`);
   } catch (e) {
+    noteBrown(week, `read by hand failed: ${e.message || e}`);
     toast(`Box score failed: ${e.message}`, { bad: true, ms: 7000 });
   }
+}
+
+/** Read every box score still missing, by hand, with a toast for each. */
+async function pullMissingBrown() {
+  const weeks = unscoredBrownWeeks(S.getState());
+  if (!weeks.length) return toast("Every finished Browns game has its box score.");
+  for (const w of weeks) await pullBrownStats(w);
+}
+
+// What happened the last time each week's box score was read on this device,
+// kept across visits. Week 13 failed on a phone with nothing to show why; the
+// commissioner's card now says, so the next miss can be diagnosed, not guessed.
+const BROWN_NOTE_KEY = `pickem:brownnote:${cfg.season}`;
+function noteBrown(week, what) {
+  try {
+    const all = JSON.parse(localStorage.getItem(BROWN_NOTE_KEY) || "{}");
+    all[week] = { what, at: Date.now() };
+    localStorage.setItem(BROWN_NOTE_KEY, JSON.stringify(all));
+  } catch {}
+}
+function brownNote(week) {
+  try { return JSON.parse(localStorage.getItem(BROWN_NOTE_KEY) || "{}")[week] || null; } catch { return null; }
 }
 
 function exportJson() {
