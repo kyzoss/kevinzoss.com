@@ -37,14 +37,56 @@ let saveError = "";
 /** Why this device's last save to the board failed, or "" if it went through. */
 export function lastSaveError() { return saveError; }
 
-function getDirty() {
-  try { return JSON.parse(localStorage.getItem(DIRTY_KEY) || "[]"); } catch { return []; }
+// Stored as key -> the value the edit set. The value is what lets two copies
+// of the app sharing this storage (two tabs) each send only the edits they
+// actually hold: a tab that never saw an edit used to claim it with its own
+// older copy, report it delivered, and the edit was lost.
+function getDirtyMap() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(DIRTY_KEY) || "{}");
+    if (Array.isArray(raw)) return Object.fromEntries(raw.map((k) => [k, snap(state, k)]));   // an earlier build's list
+    return raw && typeof raw === "object" ? raw : {};
+  } catch { return {}; }
 }
-function setDirty(keys) {
-  try { if (keys.length) localStorage.setItem(DIRTY_KEY, JSON.stringify([...new Set(keys)])); else localStorage.removeItem(DIRTY_KEY); } catch {}
+function setDirtyMap(map) {
+  try { if (Object.keys(map).length) localStorage.setItem(DIRTY_KEY, JSON.stringify(map)); else localStorage.removeItem(DIRTY_KEY); } catch {}
+}
+function getDirty() { return Object.keys(getDirtyMap()); }
+/** Mark these keys as edited, with the values they now hold here. */
+function markDirty(keys) {
+  if (!keys.length) return;
+  const map = getDirtyMap();
+  for (const k of keys) map[k] = snap(state, k);
+  setDirtyMap(map);
+}
+function setDirty(keys) { if (!keys.length) setDirtyMap({}); else markDirty(keys); }
+/** The edits in storage that this copy of the app actually holds. */
+function heldDirty() {
+  const map = getDirtyMap();
+  return Object.keys(map).filter((k) => map[k] === snap(state, k));
+}
+/** Drop these keys, unless they have been edited again since. */
+function clearDirty(keys, held) {
+  const map = getDirtyMap();
+  for (const k of keys) if (map[k] === held[k]) delete map[k];
+  setDirtyMap(map);
 }
 /** True while this device holds edits the shared board has not accepted. */
-export function hasPending() { return getDirty().length > 0; }
+export function hasPending() { return heldDirty().length > 0; }
+
+/** The value a key names, as a string, so two copies can compare. */
+function snap(s, key) {
+  const [a, b, c, d] = key.split(".");
+  let v;
+  if (a === "adjustments") v = s.adjustments;
+  else if (a === "actual") v = s.sideBet?.actual;
+  else if (a === "pred") v = s.sideBet?.predictions?.[b];
+  else if (b === "game") v = manualView((s.weeks?.[a]?.games || []).find((g) => g.id === c));
+  else if (b === "picks" && d !== undefined) v = s.weeks?.[a]?.picks?.[c]?.[d];
+  else if (c !== undefined) v = s.weeks?.[a]?.[b]?.[c];
+  else v = s.weeks?.[a]?.[b];
+  return JSON.stringify(v ?? null);
+}
 
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 /** What of a game was set by hand. Everything else is the feed's. */
@@ -162,8 +204,14 @@ export function getState() { return state; }
 export function getSync() { return syncStatus; }
 /** True when the shared board is running code older than this app expects. */
 export function scriptStale() {
-  return Boolean(syncStatus.enabled && readOk && scriptVersion !== EXPECTED_SCRIPT_VERSION);
+  return Boolean(syncStatus.enabled && readOk && !SAFE_SCRIPTS.includes(scriptVersion));
 }
+/** The board runs a safe script, just not the newest: an upgrade, not an alarm. */
+export function scriptUpgrade() {
+  return Boolean(syncStatus.enabled && readOk && SAFE_SCRIPTS.includes(scriptVersion) && scriptVersion !== EXPECTED_SCRIPT_VERSION);
+}
+/** What the deployed script reported, or "" before the first read. */
+export function scriptReported() { return scriptVersion; }
 export function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 function emit() { for (const fn of listeners) fn(state); }
 
@@ -180,8 +228,7 @@ export function update(fn, { silent = false } = {}) {
   state = next;
   if (!applyingRemote) {
     touched = true; edits++;
-    const keys = editedKeys(prev, next);
-    if (keys.length) setDirty([...getDirty(), ...keys]);
+    markDirty(editedKeys(prev, next));
   }
   persist();
   if (!silent) emit();
@@ -314,6 +361,11 @@ let touched = false;
 // else it is running older code, which last time meant the pool's picks were
 // one blank device away from being wiped.
 const EXPECTED_SCRIPT_VERSION = "claimed-1";
+// Scripts this app is safe with. chunked-1 predates claimed edits, so saves to
+// it read the board first and send an up-to-date copy (see pushRemote); only a
+// script older than that -- one that cannot hold the season, or does not merge
+// -- is worth an alarm on every phone.
+const SAFE_SCRIPTS = ["chunked-1", EXPECTED_SCRIPT_VERSION];
 /** What this app expects the deployment to report. Exported so the banner can
  *  name it even before a read has landed. */
 export const EXPECTED_SCRIPT = EXPECTED_SCRIPT_VERSION;
@@ -321,7 +373,7 @@ export const EXPECTED_SCRIPT = EXPECTED_SCRIPT_VERSION;
 export async function initSync() {
   backend = pickBackend();
   if (!backend) return syncStatus;
-  syncStatus = { enabled: true, state: "connecting", detail: "", via: backend.name };
+  syncStatus = { ...syncStatus, enabled: true, state: "connecting", detail: "", via: backend.name };
   emit();
   // Polling starts whatever happens: a home-screen app cold-starting before the
   // network is up used to fail once and stay disconnected for the whole session,
@@ -369,12 +421,15 @@ async function connect(tries) {
           if (next && Number(at || next.updatedAt || 0) > Number(state.updatedAt || 0)) applyRemote(migrate(next));
         }, (st) => { syncStatus = { ...syncStatus, state: st }; emit(); });
       }
-      syncStatus = { enabled: true, state: "live", detail: "", via: backend.name };
+      // Spread, not replaced: replacing it dropped the script version the read
+      // had just recorded, and the old-code banner then said "no version at all"
+      // about a board that had reported one.
+      syncStatus = { ...syncStatus, enabled: true, state: "live", detail: "", via: backend.name };
       emit();
       return;
     } catch (e) {
       console.error(`sync attempt ${attempt} failed`, e);
-      syncStatus = { enabled: true, state: attempt < tries ? "connecting" : "error",
+      syncStatus = { ...syncStatus, enabled: true, state: attempt < tries ? "connecting" : "error",
                      detail: e.message || String(e), via: backend.name };
       emit();
       if (attempt < tries) await new Promise((r) => setTimeout(r, attempt * 1200));
@@ -458,7 +513,7 @@ function handOver(board) {
       else keys.push(`${wk}.${f}.${mine}`);
     }
   }
-  if (keys.length) setDirty([...getDirty(), ...keys]);
+  markDirty(keys);
 }
 
 /** Stamp the local copy newer than `after` and queue a save of it. */
@@ -520,7 +575,7 @@ function adopt(incoming) {
   next.sideBet = next.sideBet || { predictions: {}, actual: null };
   next.sideBet.predictions = next.sideBet.predictions || {};
   const weekOf = (wk) => next.weeks[wk] || (next.weeks[wk] = { games: [], picks: {}, lms: {}, brown: {} });
-  for (const key of getDirty()) {
+  for (const key of heldDirty()) {
     const [a, b, c, d] = key.split(".");
     if (a === "adjustments") next.adjustments = structuredClone(state.adjustments || []);
     else if (a === "actual") next.sideBet.actual = structuredClone(state.sideBet?.actual ?? null);
@@ -604,8 +659,23 @@ async function pushRemote() {
     // Two phones can save at almost the same moment. The backend keeps whichever
     // is newer and hands the winner back; take it rather than carrying on with a
     // copy that has already been superseded.
+    // A board on the script before claimed edits takes the actor's entries and
+    // the table values from whatever copy is sent. So read it first and send
+    // an up-to-date copy with only this device's edits laid over it -- then
+    // nothing older than a second or two can reach it.
+    if (scriptVersion && scriptVersion !== EXPECTED_SCRIPT_VERSION) {
+      const fresh = await backend.read();
+      if (fresh?.state) {
+        const at = Number(fresh.updatedAt || fresh.state.updatedAt || 0);
+        adopt(migrate(fresh.state));
+        state = { ...state, updatedAt: Math.max(Date.now(), at + 1) };
+        try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {}
+      }
+    }
     const sentAt = edits;
-    const owned = getDirty();
+    const owned = heldDirty();
+    const map = getDirtyMap();
+    const held = Object.fromEntries(owned.map((k) => [k, map[k]]));
     const reply = await backend.write(state, owned);
     if (reply?.stale) {
       // Not saved: the board holds a newer copy. Take everyone else's entries
@@ -623,7 +693,9 @@ async function pushRemote() {
     if (saveError) { saveError = ""; emit(); }
     // Saved. Only now is nothing pending -- unless another edit came in while
     // this one was in flight, which its own save will carry.
-    if (edits === sentAt) setDirty([]);
+    // What went is delivered, unless it was edited again while in flight --
+    // its stored value then differs and it stays to go with the next save.
+    clearDirty(owned, held);
     if (reply?.state) {
       // The board merged our save into something fuller. Take it, or this
       // device sits on its own partial copy: the timestamps now match, so no

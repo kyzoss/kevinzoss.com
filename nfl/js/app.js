@@ -1,10 +1,10 @@
-import * as S from "./store.js?v=5cd5ef6b";
-import * as SC from "./scoring.js?v=5cd5ef6b";
-import { TEAMS, teamLogo, logoAttrs, teamColor, teamName } from "./teams.js?v=5cd5ef6b";
-import { fetchWeek } from "./espn.js?v=5cd5ef6b";
+import * as S from "./store.js?v=03f97601";
+import * as SC from "./scoring.js?v=03f97601";
+import { TEAMS, teamLogo, logoAttrs, teamColor, teamName } from "./teams.js?v=03f97601";
+import { fetchWeek } from "./espn.js?v=03f97601";
 import * as BR from "./browns.js?v=dev";
-import { fetchSpreads } from "./odds.js?v=5cd5ef6b";
-import { esc, fmtKick, fmtDayHeading, dayKey, fmtRange, toast, openModal, closeModal, modalOpen, modalHead, icon } from "./ui.js?v=5cd5ef6b";
+import { fetchSpreads } from "./odds.js?v=03f97601";
+import { esc, fmtKick, fmtDayHeading, dayKey, fmtRange, toast, openModal, closeModal, modalOpen, modalHead, icon } from "./ui.js?v=03f97601";
 
 const cfg = window.POOL_CONFIG;
 const app = document.getElementById("app");
@@ -436,10 +436,9 @@ function render() {
  */
 function staleScript() {
   if (!S.scriptStale()) return "";
-  const sync = S.getSync();
   return `<div class="alarm">
     <b>The shared board is running old code.</b>
-    <span>It reports <code>${esc(sync.script || "no version at all")}</code>; this app expects <code>${esc(sync.expect || S.EXPECTED_SCRIPT)}</code>.
+    <span>It reports <code>${esc(S.scriptReported() || "no version at all")}</code>; this app expects <code>${esc(S.EXPECTED_SCRIPT)}</code>.
     Until it is re-deployed, one device can overwrite what somebody else entered.
     ${commish() ? "Apps Script → Deploy → Manage deployments → pencil → New version." : "Tell Kevin."}</span>
   </div>`;
@@ -1413,7 +1412,7 @@ function renderSettings(state) {
         <div class="toolbar" style="margin:0"><button class="btn btn--sm btn--px" data-action="whoami">Switch player</button>${commish() ? `<button class="btn btn--sm btn--px" data-action="pick-as">Pick as…</button>
           <button class="btn btn--sm btn--px" data-action="lock-lines" title="${SC.linesLocked(state, ui.week, cfg) ? `Reopen week ${ui.week} so the lines can move again` : `Freeze week ${ui.week} now — otherwise they lock ${esc(lockLabelFor(ui.week))}`}">${icon("lock")}${SC.linesLocked(state, ui.week, cfg) ? `Reopen week ${ui.week} lines` : `Lock week ${ui.week} lines`}</button>` : ""}</div></div>
       <div class="card"><h4>Sync</h4>
-        <p style="margin:0 0 10px;font-size:13px;color:var(--ink-soft)">${sync.enabled ? `Shared board via ${sync.via === "sheet" ? "a Google Sheet" : "Supabase"} · <b>${esc(sync.state)}</b>${sync.detail ? ` · ${esc(sync.detail)}` : ""}` : "This device only. Everyone's picks live here, like the sheet did. To put all four phones on one board, fill in the Supabase block in config.js (see README)."}</p>
+        ${commish() && S.scriptUpgrade() ? `<p style="margin:0 0 10px;font-size:13px;color:var(--ink-soft)"><b>Optional update.</b> The Sheet runs <code>${esc(S.scriptReported())}</code>, which is safe: saves read the board first. <code>${esc(S.EXPECTED_SCRIPT)}</code> also keeps a removed game removed and protects the board from phones still on an old app build. Apps Script → paste nfl/sheet/Code.gs → Deploy → Manage deployments → pencil → New version.</p>` : ""}<p style="margin:0 0 10px;font-size:13px;color:var(--ink-soft)">${sync.enabled ? `Shared board via ${sync.via === "sheet" ? "a Google Sheet" : "Supabase"} · <b>${esc(sync.state)}</b>${sync.detail ? ` · ${esc(sync.detail)}` : ""}` : "This device only. Everyone's picks live here, like the sheet did. To put all four phones on one board, fill in the Supabase block in config.js (see README)."}</p>
         <div class="toolbar" style="margin:0">${sync.enabled ? `<button class="btn btn--sm btn--px" data-action="test-sync">Test the connection</button>` : ""}<button class="btn btn--sm btn--px btn--primary" data-action="restore">Restore picks from backup</button><button class="btn btn--sm btn--px" data-action="export">Export JSON</button><button class="btn btn--sm btn--px" data-action="import">Import JSON</button>${commish() ? `<button class="btn btn--sm btn--px btn--danger" data-action="reset">Reset season</button>` : ""}</div></div>
       <div class="card"><h4>Sources</h4><dl class="kv"><dt>Schedule & scores</dt><dd>ESPN</dd><dt>Lines</dt><dd>${cfg.oddsApiKey ? esc((cfg.oddsBooks || [])[0] || "the book") : "ESPN"}</dd><dt>Season</dt><dd>${cfg.season}</dd><dt>Week 1</dt><dd>${esc(cfg.week1Tuesday)}</dd>
       <dt>Picks close</dt><dd>${esc(cutoffLabel(ui.week))}</dd>

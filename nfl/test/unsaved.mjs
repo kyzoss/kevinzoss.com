@@ -34,10 +34,11 @@ new Function("globalThis", fs.readFileSync("/home/user/kevinzoss.com/nfl/sheet/C
   "\nglobalThis.claimed = mergeClaimed_; globalThis.legacy = mergeState_;")(GS);
 let board = null;      // { state, updatedAt }
 let broken = false;
+let legacy = false;    // play the board still deployed today: chunked-1, no claimed edits
 let posts = 0;
 globalThis.fetch = async (url, opts = {}) => {
   if (!opts.method || opts.method === "GET") {
-    return { ok: true, json: async () => (board ? { state: board.state, updatedAt: board.updatedAt, version: "claimed-1" } : { state: null }) };
+    return { ok: true, json: async () => (board ? { state: board.state, updatedAt: board.updatedAt, version: legacy ? "chunked-1" : "claimed-1" } : { state: null }) };
   }
   posts++;
   const body = JSON.parse(opts.body);
@@ -48,7 +49,7 @@ globalThis.fetch = async (url, opts = {}) => {
   // the board's real merge, from sheet/Code.gs: claimed edits when the save
   // lists them, the old actor rule when it does not
   const next = !board ? JSON.parse(JSON.stringify(body.state))
-    : Array.isArray(body.owned) ? GS.claimed(JSON.parse(JSON.stringify(board.state)), body.state, body.owned)
+    : Array.isArray(body.owned) && !legacy ? GS.claimed(JSON.parse(JSON.stringify(board.state)), body.state, body.owned)
     : GS.legacy(JSON.parse(JSON.stringify(board.state)), body.state, body.actor || "");
   next.updatedAt = body.updatedAt;
   board = { state: next, updatedAt: body.updatedAt };
@@ -204,6 +205,43 @@ S.update((d) => { d.weeks[15].games[0].manualSpread = true; d.weeks[15].games[0]
 await wait(); await wait();
 S.update((d) => { d.weeks[15].games[0].status = "in"; d.weeks[15].games[0].homeScore = 7; });
 eq("nothing pending after an automatic update", S.hasPending(), false);
+
+console.log("— on the script deployed today (chunked-1): saves read the board first");
+legacy = true;
+disk.clear();
+const g16 = [{ id: "A@B", away: "A", home: "B", status: "pre" }, { id: "C@D", away: "C", home: "D", status: "pre" }, { id: "E@F", away: "E", home: "F", status: "pre" }];
+board = { state: base(50_000, { 16: { games: g16, picks: { kz: { "A@B": "home", "C@D": "away" } }, lms: {} } }), updatedAt: 50_000 };
+disk.set("pickem:2026", JSON.stringify(base(40_000, { 16: { games: g16, picks: { kz: {} }, lms: {} } })));
+({ S, poll } = await openApp("kz"));
+eq("no alarm for a safe script", S.scriptStale(), false);
+eq("but the upgrade is noted", [S.scriptUpgrade(), S.scriptReported()], [true, "chunked-1"]);
+// the board moves on after this phone read it: Kevin picks on his laptop
+board = { state: JSON.parse(JSON.stringify({ ...board.state, updatedAt: 60_000 })), updatedAt: 60_000 };
+board.state.weeks[16].picks.kz = { "A@B": "home", "C@D": "away", "B@Z": "home" };
+S.update((d) => { d.weeks[16].picks.kz = { ...(d.weeks[16].picks.kz || {}), "E@F": "home" }; });
+await wait(); await wait();
+eq("a tap from a stale copy keeps every newer pick", board.state.weeks[16].picks.kz, { "A@B": "home", "C@D": "away", "B@Z": "home", "E@F": "home" });
+// the commissioner adds an adjustment just after another phone saved a score
+board = { state: JSON.parse(JSON.stringify({ ...board.state, updatedAt: Date.now() + 1000 })), updatedAt: Date.now() + 1000 };
+board.state.weeks[16].games[0].status = "in";
+S.update((d) => { d.adjustments = [{ id: "a1", player: "hz", amount: 5 }]; });
+await wait(); await wait();
+eq("the adjustment reaches the board", board.state.adjustments, [{ id: "a1", player: "hz", amount: 5 }]);
+eq("and the other phone's score is not undone", board.state.weeks[16].games[0].status, "in");
+legacy = false;
+
+console.log("— two tabs on one phone share storage, and neither loses the other's edit");
+disk.clear();
+const g17 = [{ id: "A@B", away: "A", home: "B", status: "pre" }, { id: "C@D", away: "C", home: "D", status: "pre" }];
+board = { state: base(70_000, { 17: { games: g17, picks: {}, lms: {} } }), updatedAt: 70_000 };
+const tabA = (await openApp("kz")).S;
+const tabB = (await openApp("kz")).S;
+tabB.update((d) => { d.weeks[17].picks.kz = { "A@B": "home" }; });
+tabA.update((d) => { d.adjustments = [{ id: "t1", player: "az", amount: 2 }]; });   // tab A saves first, without B's pick
+await wait(); await wait();
+eq("tab B's pick reaches the board", board.state.weeks[17].picks.kz, { "A@B": "home" });
+eq("and tab A's edit too", board.state.adjustments, [{ id: "t1", player: "az", amount: 2 }]);
+eq("nothing left pending in either", [tabA.hasPending(), tabB.hasPending()], [false, false]);
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

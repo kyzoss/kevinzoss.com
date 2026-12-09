@@ -99,6 +99,15 @@ API keys.
   `dropped` and stays gone. A save from an older app build, which sends no list,
   still gets the previous rule.
 
+  The app is safe on `chunked-1` too: against a script older than `claimed-1`,
+  every save reads the board first and sends that copy with only this device's
+  edits on top. The red "old code" banner is only for a script older than
+  `chunked-1`; on `chunked-1` the Setup tab notes `claimed-1` as an optional
+  update (it adds: a removed game stays removed, and phones still on an old app
+  build cannot overwrite anything). Pending edits are stored with the value
+  they set, so two tabs of the app on one phone never send or clear each
+  other's edits.
+
   The `/exec` URL is the only credential — anyone with it can read and write the
   pool. That is the same trust model as sharing the spreadsheet link.
 
