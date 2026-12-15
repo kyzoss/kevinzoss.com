@@ -541,7 +541,7 @@ export function lastManStanding(state, cfg) {
         // more weeks to collect, with nothing at stake for anybody else.
         const lastMan = floating && survivors.length === 1;
         if (w === roundEnd || lastMan) {
-          splitAmong(row.payouts, survivors, pot);
+          row.leftover = splitAmong(row.payouts, survivors, pot);
           row.ended = true;
           row.lastMan = lastMan;
         } else {
@@ -553,7 +553,7 @@ export function lastManStanding(state, cfg) {
         // even picked, nothing is settled and the pot rolls into next week.
         const played = alive.filter((id) => row.results[id] === "busted");
         if (played.length) {
-          splitAmong(row.payouts, played, pot);
+          row.leftover = splitAmong(row.payouts, played, pot);
           row.ended = true;
         } else {
           // Nothing happened this week: the pot carries and the field is intact,
@@ -568,7 +568,8 @@ export function lastManStanding(state, cfg) {
       // it knocks nobody out, so it must not quietly mark anyone either.
       if (!row.rolled) for (const id of alive) if (row.results[id] === "nopick") forfeited.add(id);
       if (row.ended) {
-        pot = 0;
+        // A dollar that would not split starts the next round's pot.
+        pot = row.leftover || 0;
         if (floating) {
           // The round is over the week it pays, however that happened, and the
           // next one starts next week. Its rows say where it actually ended,
@@ -623,8 +624,22 @@ export function ownSpread(game, abbr) {
   return abbr === game.home ? game.spread : -game.spread;
 }
 
+/**
+ * Whole-dollar shares, and whatever will not divide is returned, not handed
+ * out: Kevin's rule from week 14, when $4 three ways paid Andrew $2 only
+ * because he sorts first. The caller rolls the leftover on to the next week.
+ */
 function splitAmong(payouts, ids, pot) {
-  // Whole-dollar shares like the sheet did ($20 three ways = 7 / 7 / 6).
+  const base = Math.floor(pot / ids.length);
+  ids.forEach((id) => { payouts[id] = base; });
+  return Math.round((pot - base * ids.length) * 100) / 100;
+}
+
+/**
+ * The old sheet's split, for a pot with no next week to roll into (the side
+ * bet, settled once at the end of the season): $20 three ways = 7 / 7 / 6.
+ */
+function splitAll(payouts, ids, pot) {
   const base = Math.floor(pot / ids.length);
   let remainder = Math.round(pot - base * ids.length);
   ids.forEach((id) => { payouts[id] = base + (remainder > 0 ? 1 : 0); remainder--; });
@@ -685,7 +700,7 @@ export function sideBet(state, cfg) {
     const top = ranked[0];
     const winners = ranked.filter((r) => r.winDiff === top.winDiff && r.ptsDiff === top.ptsDiff).map((r) => r.id);
     result.winners = winners;
-    splitAmong(result.payouts, winners, sideBetPot(state, cfg));
+    splitAll(result.payouts, winners, sideBetPot(state, cfg));
   }
   return result;
 }
@@ -802,7 +817,7 @@ export function brownOfWeek(state, cfg) {
   const rows = {};
   const totals = Object.fromEntries(state.players.map((p) => [p.id, { won: 0, weeks: 0, points: 0, paid: 0 }]));
   const pot = brownWeekly(state, cfg);
-  let carry = 0, carriedFrom = [];
+  let carry = 0, carriedFrom = [], splitFrom = [];
   for (let w = 1; w <= cfg.weeks; w++) {
     const wk = state.weeks?.[w];
     if (!wk) continue;
@@ -816,8 +831,8 @@ export function brownOfWeek(state, cfg) {
       continue;
     }
     const weekPot = pot + carry;
-    const fromBye = carriedFrom;
-    carry = 0; carriedFrom = [];
+    const fromBye = carriedFrom, fromSplit = splitFrom;
+    carry = 0; carriedFrom = []; splitFrom = [];
     const picks = wk.brown || {};
     const stats = wk.brownStats || {};
     const scored = {};
@@ -844,9 +859,11 @@ export function brownOfWeek(state, cfg) {
     const settled = anyScored && Boolean(game && isFinal(game)) && Boolean(wk.brownFinal || w < weekAt(Date.now(), cfg) - 1);
     const winners = settled ? leaders : [];
     const payouts = {};
-    if (winners.length) splitAmong(payouts, winners, weekPot);
+    const leftover = winners.length ? splitAmong(payouts, winners, weekPot) : 0;
+    // The dollar that would not split rides on to the next Browns game.
+    if (leftover) { carry += leftover; splitFrom.push({ week: w, amount: leftover }); }
     for (const [id, amt] of Object.entries(payouts)) { totals[id].won += amt; totals[id].weeks++; }
-    rows[w] = { week: w, picks: scored, best: anyScored ? best : null, leaders, winners, payouts, pot: weekPot, fromBye, settled };
+    rows[w] = { week: w, picks: scored, best: anyScored ? best : null, leaders, winners, payouts, pot: weekPot, fromBye, fromSplit, leftover, settled };
   }
   for (const p of state.players) totals[p.id].paid = pot / state.players.length * Object.keys(rows).length;
   return { rows, totals, pot };

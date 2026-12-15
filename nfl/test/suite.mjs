@@ -558,6 +558,9 @@ console.log("- LMS: a forfeit is not revived by everyone else busting");
      ["busted","busted","busted"]);
   eq("and the one who did not, forfeited", led.lms.rows[2].results.jv, "nopick");
   eq("only the players split the pot", Object.keys(led.lms.rows[2].payouts).sort(), ["az","hz","kz"]);
+  eq("$8 three ways is $2 each, nobody gets an extra dollar", led.lms.rows[2].payouts, { az: 2, kz: 2, hz: 2 });
+  eq("the $2 that would not split is held back", led.lms.rows[2].leftover, 2);
+  eq("and carries into the next week's pot", led.lms.rows[3].pot, 2);
   eq("the forfeit is out the week after", led.lms.rows[3].results.jv, "out");
   eq("while the busted three are back",
      led.lms.rows[3].aliveEntering.sort(), ["az","hz","kz"]);
@@ -735,6 +738,21 @@ console.log("— brown of the week");
   eq("and the week after is back to normal", SC.brownOfWeek(dbl, cfg).rows[13].pot, weekly);
   eq("the money tab sees the double", SC.ledger(dbl, cfg).totals.kz.brownWon, weekly * 2);
   eq("and the buy-in still counts the bye", SC.ledger(dbl, cfg).totals.kz.buyIn, SC.ledger(t, cfg).totals.kz.buyIn);
+
+  // Week 14: $4 three ways. $1 each, and the dollar that will not split rolls
+  // on to the next Browns game instead of going to whoever sorts first.
+  const three = blank();
+  three.weeks[14] = { games: [g("ATL","CLE",-3,10,24)], picks: {}, lms: {}, brownFinal: true,
+    brown: { az: "x", kz: "x", hz: "x", jv: "y" }, brownStats: { x: { rushTD: 5 }, y: { rushTD: 4 } } };
+  three.weeks[15] = { games: [g("CLE","PIT",-3)], picks: {}, lms: {} };
+  const r3 = SC.brownOfWeek(three, cfg).rows;
+  eq("$4 three ways is $1 each", r3[14].payouts, { az: 1, kz: 1, hz: 1 });
+  eq("the odd dollar is held back", r3[14].leftover, 1);
+  eq("and the next Browns game is worth $5", r3[15].pot, 5);
+  eq("which says where the extra came from", r3[15].fromSplit, [{ week: 14, amount: 1 }]);
+  eq("the money tab pays Andrew $1, not $2", SC.ledger(three, cfg).totals.az.brownWon, 1);
+  const evenTwo = JSON.parse(JSON.stringify(three)); evenTwo.weeks[14].brown.hz = "y";
+  eq("an even split leaves nothing over", [SC.brownOfWeek(evenTwo, cfg).rows[14].leftover, SC.brownOfWeek(evenTwo, cfg).rows[15].pot], [0, 4]);
 
   // Not paid until the Browns game is final: a mid-game leader is only leading.
   const mid = JSON.parse(JSON.stringify(t));
