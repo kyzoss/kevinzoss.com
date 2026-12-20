@@ -22,6 +22,8 @@
   var toastEl = document.getElementById("toast");
   var backLink = document.getElementById("backLink");
   var nightBtn = document.getElementById("nightBtn");
+  // Header link to Ask, the offline assistant (ask.html). Added here so index.html keeps only js/css assets.
+  (function () { var ak = document.createElement("a"); ak.className = "nightbtn"; ak.href = "ask.html"; ak.textContent = "Ask"; ak.setAttribute("style", "display:inline-flex;align-items:center;justify-content:center;min-width:48px;padding:0 8px;text-decoration:none"); nightBtn.parentNode.insertBefore(ak, nightBtn); })();
   var SEC = {};
   C.SECTIONS.forEach(function (s) { SEC[s.id] = s; });
 
@@ -223,6 +225,7 @@
       return '<a class="tile ' + esc(s.tone || "") + '" href="#' + s.id + '"><b>' + esc(s.title) + "</b><span>" + esc(s.short) + "</span></a>";
     }).join("");
     tiles += '<a class="tile map" href="map.html"><b>Map</b><span>Offline map: hospitals, fire stations, water, shelters.</span></a>';
+    tiles += '<a class="tile gold" href="ask.html"><b>Ask</b><span>Ask a question. Answers from this guide, offline. Optional AI on this phone.</span></a>';
     view.innerHTML =
       '<a class="quake" href="#now"><span class="quake-t">EARTHQUAKE NOW</span><span class="quake-s">Drop, Cover, Hold On. Then the first 10 minutes.</span></a>' +
       '<form class="search" role="search" id="homeSearch"><input id="q" type="search" autocomplete="off" enterkeyhint="search" placeholder="Search: bleeding, gas, tsunami, water..." aria-label="Search everything" /></form>' +

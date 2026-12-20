@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<base href="/play/ready/" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex" />
+<meta name="theme-color" content="#F3EDE3" />
+<meta name="description" content="Ask the Ready guide. Works offline on this phone." />
+<title>Ask</title>
+<script>
+  // Night mode before first paint: saved choice, else on from 8 pm to 6 am (same rule as Ready).
+  (function () {
+    var night = null;
+    try { var p = JSON.parse(localStorage.getItem("kz.ready.prefs.v1") || "{}"); if (typeof p.night === "boolean") night = p.night; } catch (e) {}
+    if (night === null) { var h = new Date().getHours(); night = h >= 20 || h < 6; }
+    if (night) document.documentElement.setAttribute("data-theme", "night");
+  })();
+</script>
+<link rel="stylesheet" href="style.css" />
+<link rel="stylesheet" href="ask.css" />
+</head>
+<body>
+<header class="bar">
+  <a class="back" href="index.html">&larr; Ready</a>
+  <a class="brand" href="ask.html">Ask</a>
+  <button class="nightbtn" id="nightBtn" type="button" aria-pressed="false">Night mode</button>
+</header>
+
+<main id="view" class="ask" tabindex="-1">
+  <p class="ask-911">Life threatening? <a href="tel:911"><b>Call 911</b></a> first if phones work. This is a guide, not a doctor.</p>
+
+  <div class="seg askmode" role="group" aria-label="Answer type">
+    <button type="button" id="modeGuide" aria-pressed="true">Quick answers from the guide</button>
+    <button type="button" id="modeAI" aria-pressed="false">AI answer (on this phone)</button>
+  </div>
+
+  <details class="card asksetup" id="setupBox" open>
+    <summary id="setupSum">AI on this phone</summary>
+    <div id="setup" aria-live="polite"><p class="muted">Checking this phone's graphics chip...</p></div>
+  </details>
+
+  <section class="asklog" id="log" aria-live="polite" aria-label="Answers"></section>
+
+  <div class="starters" id="starters" aria-label="Try asking"></div>
+
+  <form class="composer" id="askForm" autocomplete="off">
+    <label class="sr" for="q">Your question</label>
+    <textarea id="q" rows="2" enterkeyhint="send" placeholder="Ask about water, bleeding, gas, food, kids..."></textarea>
+    <div class="crow">
+      <button class="btn small" type="button" id="micBtn" hidden aria-label="Speak your question">Speak</button>
+      <button class="btn small" type="button" id="newBtn">New chat</button>
+      <button class="btn danger" type="button" id="stopBtn" hidden>Stop</button>
+      <button class="btn primary" type="submit" id="sendBtn">Ask</button>
+    </div>
+    <p class="battery" id="battery" hidden>AI answers use the phone's graphics chip and drain the battery faster. Quick answers use almost none.</p>
+  </form>
+
+  <p class="foot"><a href="index.html">Ready guide</a> &middot; <a href="/play/">All games</a></p>
+  <noscript><p class="card">Ask needs JavaScript. The <a href="index.html">Ready guide</a> has every card.</p></noscript>
+</main>
+
+<script src="content.js"></script>
+<script src="logic.js"></script>
+<script src="asklogic.js"></script>
+<script src="ask.js"></script>
+</body>
+</html>
