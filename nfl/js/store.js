@@ -648,7 +648,33 @@ function applyRemote(remote) {
   emit();
 }
 
-async function pushRemote() {
+// One save at a time. Quick taps used to start a save each -- four in five
+// seconds on Dec 19, each reading the board first and then queueing on the
+// Sheet's lock -- and one of them failed. A tap that arrives while a save is in
+// flight now rides on the next one, which sends whatever is newest.
+let pushing = null;
+let pushAgain = false;
+// A failed save is retried on its own -- in 3, 10, 30 and then every 60
+// seconds -- instead of waiting for the next tap. And one failure that the
+// retry fixes is not an alarm: "did NOT reach the board" only shows once two
+// attempts in a row have failed.
+let failures = 0;
+let retryTimer = null;
+const RETRY_MS = [3000, 10000, 30000, 60000];
+
+function pushRemote() {
+  if (pushing) { pushAgain = true; return pushing; }
+  pushing = (async () => {
+    try { await pushOnce(); }
+    finally {
+      pushing = null;
+      if (pushAgain) { pushAgain = false; pushRemote(); }
+    }
+  })();
+  return pushing;
+}
+
+async function pushOnce() {
   if (!backend) return;
   if (!readOk) {
     // Everything is still saved locally and will go up as soon as a read lands.
@@ -690,6 +716,8 @@ async function pushRemote() {
       return;
     }
     staleRetries = 0;
+    failures = 0;
+    clearTimeout(retryTimer); retryTimer = null;
     if (saveError) { saveError = ""; emit(); }
     // Saved. Only now is nothing pending -- unless another edit came in while
     // this one was in flight, which its own save will carry.
@@ -705,9 +733,14 @@ async function pushRemote() {
     if (syncStatus.state === "error") { syncStatus = { ...syncStatus, state: "live", detail: "" }; emit(); }
   } catch (e) {
     console.error("push failed", e);
-    saveError = e.message || String(e);
-    syncStatus = { ...syncStatus, state: "error", detail: e.message || String(e) };
-    emit();
+    failures++;
+    if (failures >= 2) {
+      saveError = e.message || String(e);
+      syncStatus = { ...syncStatus, state: "error", detail: e.message || String(e) };
+      emit();
+    }
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => { retryTimer = null; pushRemote(); }, RETRY_MS[Math.min(failures, RETRY_MS.length) - 1]);
   }
 }
 

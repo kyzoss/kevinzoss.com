@@ -1,10 +1,10 @@
-import * as S from "./store.js?v=9c6930a7";
-import * as SC from "./scoring.js?v=9c6930a7";
-import { TEAMS, teamLogo, logoAttrs, teamColor, teamName } from "./teams.js?v=9c6930a7";
-import { fetchWeek } from "./espn.js?v=9c6930a7";
+import * as S from "./store.js?v=d7b0bb05";
+import * as SC from "./scoring.js?v=d7b0bb05";
+import { TEAMS, teamLogo, logoAttrs, teamColor, teamName } from "./teams.js?v=d7b0bb05";
+import { fetchWeek } from "./espn.js?v=d7b0bb05";
 import * as BR from "./browns.js?v=dev";
-import { fetchSpreads } from "./odds.js?v=9c6930a7";
-import { esc, fmtKick, fmtDayHeading, dayKey, fmtRange, toast, openModal, closeModal, modalOpen, modalHead, icon } from "./ui.js?v=9c6930a7";
+import { fetchSpreads } from "./odds.js?v=d7b0bb05";
+import { esc, fmtKick, fmtDayHeading, dayKey, fmtRange, toast, openModal, closeModal, modalOpen, modalHead, icon } from "./ui.js?v=d7b0bb05";
 
 const cfg = window.POOL_CONFIG;
 const app = document.getElementById("app");

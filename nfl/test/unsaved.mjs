@@ -79,6 +79,8 @@ broken = true;
 let { S, poll } = await openApp("kz");
 S.update((d) => { const w = S.ensureWeek(d, 9); w.games = games9; w.picks.kz = { "MIA@BUF": "home", "KC@DEN": "away" }; });
 await wait();
+eq("one failure is retried quietly, not an alarm", S.getSync().state, "live");
+await wait(3300);   // the automatic retry, 3s later, fails too
 eq("the save failed and the app knows", S.getSync().state, "error");
 eq("the picks are marked as not on the board", S.hasPending(), true);
 eq("the picks are still on this phone", mine9(S), { "MIA@BUF": "home", "KC@DEN": "away" });
@@ -242,6 +244,40 @@ await wait(); await wait();
 eq("tab B's pick reaches the board", board.state.weeks[17].picks.kz, { "A@B": "home" });
 eq("and tab A's edit too", board.state.adjustments, [{ id: "t1", player: "az", amount: 2 }]);
 eq("nothing left pending in either", [tabA.hasPending(), tabB.hasPending()], [false, false]);
+
+console.log("— one failed save is retried on its own and lands, with no alarm");
+disk.clear();
+board = { state: base(80_000, { 15: { games: [{ id: "NYJ@ARI", away: "NYJ", home: "ARI", status: "pre" }, { id: "NE@KC", away: "NE", home: "KC", status: "pre" }], picks: {}, lms: {} } }), updatedAt: 80_000 };
+({ S, poll } = await openApp("kz"));
+let failNext = 1, postDelay = 0, inFlight = 0, maxInFlight = 0;
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (u, o = {}) => {
+  if (o.method === "POST") {
+    inFlight++; maxInFlight = Math.max(maxInFlight, inFlight);
+    try {
+      await new Promise((r) => setTimeout(r, postDelay));
+      if (failNext-- > 0) throw new TypeError("Load failed");
+      return await realFetch(u, o);
+    } finally { inFlight--; }
+  }
+  return realFetch(u, o);
+};
+S.update((d) => { d.weeks[15].picks.kz = { "NYJ@ARI": "away" }; });   // one tap, and the phone is put down
+await wait();
+eq("no alarm after one failure", [S.lastSaveError(), S.getSync().state], ["", "live"]);
+await wait(3500);
+eq("the retry, with no further tap, put it on the board", board.state.weeks[15].picks.kz, { "NYJ@ARI": "away" });
+eq("nothing left pending", S.hasPending(), false);
+
+console.log("— quick taps never put two saves in flight at once");
+postDelay = 900; maxInFlight = 0;
+S.update((d) => { d.weeks[15].picks.kz = { ...d.weeks[15].picks.kz, "NE@KC": "home" }; });
+await wait();   // the first save is on its way, and takes a while
+S.update((d) => { d.weeks[15].picks.kz = { ...d.weeks[15].picks.kz, "NE@KC": "away" }; });
+await wait(2600);
+eq("one save at a time", maxInFlight, 1);
+eq("and the latest tap is what the board has", board.state.weeks[15].picks.kz, { "NYJ@ARI": "away", "NE@KC": "away" });
+globalThis.fetch = realFetch;
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);
