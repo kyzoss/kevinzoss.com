@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<base href="/play/ready/" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex" />
+<meta name="theme-color" content="#F3EDE3" />
+<meta name="description" content="Offline earthquake and emergency guide for the family." />
+<title>Ready</title>
+<script>
+  // Night mode before first paint: saved choice, else on from 8 pm to 6 am.
+  (function () {
+    var night = null;
+    try { var p = JSON.parse(localStorage.getItem("kz.ready.prefs.v1") || "{}"); if (typeof p.night === "boolean") night = p.night; } catch (e) {}
+    if (night === null) { var h = new Date().getHours(); night = h >= 20 || h < 6; }
+    if (night) document.documentElement.setAttribute("data-theme", "night");
+  })();
+</script>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<header class="bar" id="bar">
+  <a class="back" id="backLink" href="/play/">&larr; games</a>
+  <a class="brand" href="#" id="brand">Ready</a>
+  <button class="nightbtn" id="nightBtn" type="button" aria-pressed="false">Night mode</button>
+</header>
+
+<main id="view" tabindex="-1">
+  <a class="quake" href="#now">
+    <span class="quake-t">EARTHQUAKE NOW</span>
+    <span class="quake-s">Drop, Cover, Hold On. Then the first 10 minutes.</span>
+  </a>
+  <noscript><p class="card">Ready needs JavaScript for its tools. Drop to your hands and knees, cover your head and neck, hold on until the shaking stops.</p></noscript>
+</main>
+
+<div class="overlay" id="overlay" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<section class="printplan" id="printPlan" aria-hidden="true"></section>
+
+<script src="content.js"></script>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
