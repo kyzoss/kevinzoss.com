@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buy the city</title>
+<meta name="claude:search" content="A media buying game: place billboards, digital spectaculars, wild postings and bus wraps on a night-time city grid of three thousand moving commuters, then run a four-week flight and watch reach, frequency, GRPs and CPM build live. Each brief sets a budget, an audience and a reach goal, and an AI planner offers a plan you can try to beat. Out-of-home reach and frequency simulator, agent-based traffic sandbox.">
+<meta name="theme-color" content="#0B0B0E">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0B0B0E;--panel:#111117;--ink:#FAFAF8;--soft:#C9C9CE;--muted:#8B8B94;--red:#D80707;--hot:#FF4D3D;--line:rgba(250,250,248,.13);--display:"Archivo Black","Arial Black",sans-serif;--sans:"Inter",-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans);overflow-x:clip;-webkit-font-smoothing:antialiased}
+button,select{font:inherit;color:inherit}
+header{display:flex;align-items:baseline;gap:18px;flex-wrap:wrap;padding:14px max(16px,2vw) 12px;border-bottom:1px solid var(--line)}
+h1{font:400 clamp(26px,3.4vw,38px)/1.05 var(--display);text-transform:uppercase;margin:0;letter-spacing:-.005em}
+h1 b{color:var(--hot);font-weight:400}
+header p{margin:0;color:var(--soft);max-width:68ch;font-size:15px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 360px;height:calc(100% - 66px);min-height:560px}
+#stage{position:relative;background:#08080b;overflow:hidden;touch-action:none}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+#clock{position:absolute;left:14px;top:12px;pointer-events:none;font-weight:600}
+#clock .t{font:400 22px/1.1 var(--display);text-transform:uppercase}
+#clock .s{color:var(--soft);font-size:13px}
+#prog{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.06)}
+#prog i{display:block;height:100%;width:0;background:var(--hot)}
+#hint{position:absolute;left:14px;bottom:14px;right:14px;pointer-events:none;color:var(--soft);font-size:13px}
+#toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:var(--red);color:#fff;font-weight:600;padding:8px 14px;border-radius:6px;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap}
+#toast.on{opacity:1}
+#end{position:absolute;inset:0;display:grid;place-items:center;background:rgba(8,8,11,.72);padding:16px}
+#end[hidden]{display:none}
+#end .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:24px;max-width:460px;width:100%}
+#end h2{font:400 34px/1.05 var(--display);text-transform:uppercase;margin:0 0 6px}
+#end h2.win{color:var(--hot)}
+#end p{color:var(--soft);margin:0 0 16px}
+#end .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px}
+#end .grid div{border-top:2px solid var(--line);padding-top:6px}
+#end .grid b{display:block;font:400 22px/1.1 var(--display)}
+#end .grid span{color:var(--muted);font-size:13px}
+#end .row{display:flex;gap:10px;flex-wrap:wrap}
+aside{border-left:1px solid var(--line);overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:18px;background:var(--bg)}
+.lbl{color:var(--muted);font-size:13px;font-weight:600;margin:0 0 6px}
+select{width:100%;min-height:44px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:0 10px;font-size:16px}
+#brand{font:400 24px/1.1 var(--display);text-transform:uppercase;margin:12px 0 4px}
+#ask{margin:0;color:var(--soft)}
+.budget{display:flex;justify-content:space-between;font-weight:600;margin-top:12px;font-size:14px}
+.bar{height:8px;background:rgba(255,255,255,.08);border-radius:4px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;width:0;background:var(--ink);transition:width .2s}
+.bar i.over{background:var(--hot)}
+#fmts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.fmt{min-height:64px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer}
+.fmt b{display:block;font-size:14px}
+.fmt span{color:var(--muted);font-size:13px}
+.fmt[aria-pressed=true]{border-color:var(--hot);box-shadow:inset 0 0 0 1px var(--hot)}
+.btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.btns .pri{grid-column:1/-1}
+.btn{min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--line);background:var(--panel);font-weight:600;cursor:pointer}
+.btn.pri{background:var(--red);border-color:var(--red);color:#fff;flex:1}
+.btn[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.btn:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+.seg{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.seg .btn{padding:0 12px}
+#kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px}
+#kpis div{border-top:1px solid var(--line);padding-top:6px}
+#kpis b{display:block;font:400 26px/1.1 var(--display)}
+#kpis span{color:var(--muted);font-size:13px}
+#kpis .goal b{color:var(--hot)}
+#curve{width:100%;height:120px;display:block}
+.hist{display:grid;gap:4px}
+.hist div{display:grid;grid-template-columns:34px minmax(0,1fr) 44px;align-items:center;gap:8px;font-size:13px;color:var(--soft)}
+.hist i{display:block;height:12px;background:var(--soft);border-radius:2px;width:0;transition:width .3s}
+.hist .f3 i{background:var(--hot)}
+.hist .f0 i{background:#3a3a44}
+.hist em{font-style:normal;text-align:right}
+#plan{list-style:none;margin:0;padding:0;font-size:14px}
+#plan li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line)}
+#plan li span{color:var(--muted)}
+.note{color:var(--muted);font-size:13px;margin:0}
+@media(max-width:900px){
+ main{grid-template-columns:1fr;height:auto}
+ #stage{height:min(66vh,calc(68vw + 110px));min-height:340px}
+ aside{border-left:0;border-top:1px solid var(--line)}
+ header p{font-size:14px}
+}
+@media(prefers-reduced-motion:reduce){.bar i,.hist i,#toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+ <h1>Buy the <b>city</b></h1>
+ <p>Three thousand dots, each one a thousand Angelenos, living their week. You get a budget and a brief. Place your screens, launch a four-week flight, and watch the reach build.</p>
+</header>
+<main>
+ <section id="stage" aria-label="City board">
+  <canvas id="cv"></canvas>
+  <div id="clock"><div class="t" id="clockT">Scouting</div><div class="s" id="clockS">Traffic is live. Pick a format and tap a street corner.</div></div>
+  <div id="toast" role="status"></div>
+  <div id="hint">Tap a corner to place. Tap a screen to remove it. Red glow is where your audience travels.</div>
+  <div id="prog"><i id="progI"></i></div>
+  <div id="end" hidden>
+   <div class="card">
+    <h2 id="endH">Goal hit</h2>
+    <p id="endP"></p>
+    <div class="grid" id="endG"></div>
+    <div class="row">
+     <button class="btn pri" id="replan" type="button">Re-plan this brief</button>
+     <button class="btn" id="nextBrief" type="button">Next brief</button>
+    </div>
+   </div>
+  </div>
+ </section>
+ <aside>
+  <div>
+   <label class="lbl" for="brief">Brief</label>
+   <select id="brief"></select>
+   <div id="brand"></div>
+   <p id="ask"></p>
+   <div class="budget"><span id="spent">$0 spent</span><span id="left"></span></div>
+   <div class="bar"><i id="budgetI"></i></div>
+  </div>
+  <div>
+   <p class="lbl">Format, four-week rate</p>
+   <div id="fmts"></div>
+  </div>
+  <div class="btns">
+   <button class="btn pri" id="launch" type="button">Launch flight</button>
+   <button class="btn" id="agent" type="button">Ask the planner</button>
+   <button class="btn" id="clear" type="button">Clear</button>
+  </div>
+  <div class="seg">
+   <span class="lbl" style="margin:0 4px 0 0">Speed</span>
+   <button class="btn" data-sp="1" type="button">1x</button>
+   <button class="btn" data-sp="4" type="button" aria-pressed="true">4x</button>
+   <button class="btn" data-sp="16" type="button">16x</button>
+   <button class="btn" id="pause" type="button">Pause</button>
+   <button class="btn" id="heat" type="button" aria-pressed="true">Heat</button>
+  </div>
+  <div>
+   <p class="lbl">Target audience results</p>
+   <div id="kpis"></div>
+  </div>
+  <div>
+   <p class="lbl">Reach build, white is 1+, red is 3+, dashed is the goal</p>
+   <canvas id="curve"></canvas>
+  </div>
+  <div>
+   <p class="lbl">Frequency distribution of the audience</p>
+   <div class="hist" id="hist"></div>
+  </div>
+  <div>
+   <p class="lbl">Media plan</p>
+   <ul id="plan"></ul>
+   <p class="note" id="planNote">No placements yet.</p>
+  </div>
+  <p class="note">A game, not a forecast. The board is a stylized grid with neighbourhood names, rates are made up, brands are fictional, and an exposure counts once per screen per person per day, only while they are on the move.</p>
+ </aside>
+</main>
+<script>
+{
+// ---------- world ----------
+const S = 24, COLS = 44, ROWS = 28, W = (COLS - 1) * S, H = (ROWS - 1) * S;
+const N = 3000, MAXS = 48, DAYS = 28, DAY_SEC = 8, CELL = 12;
+const GC = Math.ceil(W / CELL) + 1, GR = Math.ceil(H / CELL) + 1;
+const COAST = [2,2,2,2,2,2,3,3,3,3,3,4,4,4,4,5,5,5,5,6,6,6,6,6,5,5,5,5];
+const land = (c, r) => c >= 0 && r >= 0 && c < COLS && r < ROWS && c >= COAST[r];
+const DOW = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+
+// name, c, r, spread, home, work, night, leisure
+const D = [
+ ['Santa Monica', 6, 9, 2.2, 1.0, 1.2, 1.0, 1.6],
+ ['Venice', 7.5, 15, 2, 1.0, .4, 1.5, 2.0],
+ ['El Segundo', 9.5, 23, 2, .7, 1.4, .3, .4],
+ ['Culver City', 14, 14, 2.2, 1.0, .9, .6, .6],
+ ['Inglewood', 17, 21, 2.2, 1.3, .5, .4, .4],
+ ['Koreatown', 25, 9, 2.4, 2.0, .9, 1.5, .7],
+ ['Hollywood', 21, 3.5, 2.6, 1.0, 1.0, 2.2, 1.4],
+ ['Silver Lake', 31, 4, 2.2, 1.2, .3, 1.3, 1.0],
+ ['Downtown', 34, 12, 2, .6, 2.8, .8, .5],
+ ['Arts District', 38.5, 15.5, 1.6, .4, .6, 1.4, .8],
+ ['South LA', 28, 21, 3, 1.8, .4, .3, .3],
+];
+const STADIUM = [18, 22];
+
+const SEE = window.__SEE || {w:.08, b:.16, s:.4, u:.14, wc:6000, bc:24000, sc:60000, uc:30000};
+const FMT = [
+ {k:'wild', name:'Wild posting', cost:SEE.wc, r:14, see:SEE.w, note:'Corner posters, seen by few'},
+ {k:'bull', name:'Bulletin', cost:SEE.bc, r:26, see:SEE.b, note:'Roadside board'},
+ {k:'spec', name:'Spectacular', cost:SEE.sc, r:44, see:SEE.s, note:'Huge digital, hard to miss'},
+ {k:'bus', name:'Bus wrap', cost:SEE.uc, r:20, see:SEE.u, note:'Rides a whole street'},
+];
+
+const BRIEFS = [
+ {brand:'Hightide', cat:'Electrolyte drink', ask:'Citywide launch. Get 70% of all adults to see it 3+ times.', budget:160000, goal:70, aud:'all'},
+ {brand:'Lot Nine Coffee', cat:'Coffee bar', ask:'Downtown office workers only. 74% of them at 3+.', budget:66000, goal:74, aud:'dtla'},
+ {brand:'Westside Skate Co.', cat:'Skate shop', ask:'Venice and Santa Monica locals. 52% at 3+.', budget:60000, goal:52, aud:'west'},
+ {brand:'Night Shift', cat:'Tequila', ask:'The going-out crowd, wherever they live. 60% at 3+.', budget:90000, goal:60, aud:'night'},
+];
+
+// ---------- rng ----------
+let seed = 1;
+const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+const pickW = (col) => { let t = 0; for (const d of D) t += d[col]; let x = rnd() * t; for (let i = 0; i < D.length; i++) { x -= D[i][col]; if (x <= 0) return i; } return D.length - 1; };
+const nodeIn = (di) => { const d = D[di]; for (let k = 0; k < 40; k++) { const c = Math.round(d[1] + gauss() * d[3]), r = Math.round(d[2] + gauss() * d[3]); if (land(c, r)) return [c, r]; } return [Math.round(d[1]), Math.round(d[2])]; };
+
+// ---------- agents ----------
+const ax = new Float32Array(N), ay = new Float32Array(N);
+const cc = new Int16Array(N), cr = new Int16Array(N), nc = new Int16Array(N), nr = new Int16Array(N), tc = new Int16Array(N), tr = new Int16Array(N);
+const hc = new Int16Array(N), hr = new Int16Array(N), wc = new Int16Array(N), wr = new Int16Array(N);
+const homeD = new Uint8Array(N), workD = new Uint8Array(N), worker = new Uint8Array(N);
+const owl = new Float32Array(N), spd = new Float32Array(N);
+const moving = new Uint8Array(N), visible = new Uint8Array(N), inAud = new Uint8Array(N);
+const freq = new Uint16Array(N), lastExp = new Int16Array(N * MAXS);
+const tripH = new Float32Array(N * 6), tripC = new Int16Array(N * 6), tripR = new Int16Array(N * 6), tripN = new Uint8Array(N), tripI = new Uint8Array(N);
+
+seed = 20261220;
+for (let i = 0; i < N; i++) {
+ homeD[i] = pickW(4); const h = nodeIn(homeD[i]); hc[i] = h[0]; hr[i] = h[1];
+ worker[i] = rnd() < .82 ? 1 : 0;
+ workD[i] = pickW(5); const w = nodeIn(workD[i]); wc[i] = w[0]; wr[i] = w[1];
+ owl[i] = Math.pow(rnd(), 2.2) * .8; spd[i] = 520 + rnd() * 380;
+ cc[i] = nc[i] = tc[i] = hc[i]; cr[i] = nr[i] = tr[i] = hr[i]; ax[i] = hc[i] * S; ay[i] = hr[i] * S;
+}
+const AUD = {
+ all: () => 1,
+ dtla: i => worker[i] && workD[i] === 8 ? 1 : 0,
+ west: i => homeD[i] <= 1 ? 1 : 0,
+ night: i => owl[i] > .28 ? 1 : 0,
+};
+
+function addTrip(i, h, c, r) { const k = tripN[i]; if (k >= 6) return; tripH[i * 6 + k] = Math.min(23.9, Math.max(0, h)); tripC[i * 6 + k] = c; tripR[i * 6 + k] = r; tripN[i] = k + 1; }
+function planDay(day) {
+ const dow = day % 7, wkend = dow >= 5, game = dow === 6;
+ for (let i = 0; i < N; i++) {
+  tripN[i] = 0; tripI[i] = 0;
+  let night = owl[i] * (dow === 4 ? 1.6 : dow === 5 ? 1.9 : 1);
+  if (!wkend && worker[i]) {
+   const l = 7.4 + gauss() * .8, b = 17.6 + gauss() * .9;
+   addTrip(i, l, wc[i], wr[i]);
+   if (rnd() < .25) { const n = nodeIn(workD[i]); addTrip(i, 12 + rnd() * .5, n[0], n[1]); addTrip(i, 13.1, wc[i], wr[i]); }
+   addTrip(i, b, hc[i], hr[i]);
+  } else if (game && rnd() < .18) {
+   addTrip(i, 11.5 + rnd(), STADIUM[0] + Math.round(gauss()), STADIUM[1] + Math.round(gauss() * .6));
+   addTrip(i, 16.5 + rnd(), hc[i], hr[i]);
+  } else if (rnd() < (wkend ? .7 : .45)) {
+   const n = nodeIn(pickW(wkend ? 7 : 5)); const s = 10 + rnd() * 4;
+   addTrip(i, s, n[0], n[1]); addTrip(i, s + 2 + rnd() * 3, hc[i], hr[i]);
+  }
+  if (rnd() < night) { const n = nodeIn(pickW(6)); const s = 19.5 + rnd() * 1.6; addTrip(i, s, n[0], n[1]); addTrip(i, Math.min(23.9, s + 1.8 + rnd() * 1.5), hc[i], hr[i]); }
+ }
+}
+
+// ---------- screens ----------
+let screens = []; // {f, c, r, x, y, dir}
+const cov = Array.from({length: GC * GR}, () => []);
+function rebuildCov() {
+ for (const a of cov) a.length = 0;
+ screens.forEach((s, si) => {
+  if (FMT[s.f].k === 'bus') return;
+  const r = FMT[s.f].r, x0 = Math.max(0, (s.x - r) / CELL | 0), x1 = Math.min(GC - 1, (s.x + r) / CELL | 0), y0 = Math.max(0, (s.y - r) / CELL | 0), y1 = Math.min(GR - 1, (s.y + r) / CELL | 0);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) cov[y * GC + x].push(si);
+ });
+}
+const spent = () => screens.reduce((t, s) => t + FMT[s.f].cost, 0);
+
+// ---------- sim state ----------
+let mode = 'scout'; // scout | flight | done
+let simT = 7; // hours since start
+let speed = 4, paused = false, showHeat = true, fmtSel = 1, briefI = 0;
+let day = -1, exposures = 0, audExposures = 0, curve = [], pings = [];
+let byAgent = false;
+const heat = new Float32Array(GC * GR), pass = new Float32Array(COLS * ROWS);
+
+function setAudience() { const f = AUD[BRIEFS[briefI].aud]; for (let i = 0; i < N; i++) inAud[i] = f(i); pass.fill(0); heat.fill(0); }
+
+function busRange(r) { return [COAST[r] * S, W]; }
+
+function step(dt) {
+ const fl = mode === 'flight', dd = day;
+ for (const s of screens) if (FMT[s.f].k === 'bus') {
+  const hour = simT % 24; if (hour < 6 || hour > 23) continue;
+  const [a, b] = busRange(s.r); s.x += s.dir * 420 * dt; if (s.x > b) { s.x = b; s.dir = -1; } if (s.x < a) { s.x = a; s.dir = 1; }
+ }
+ for (let i = 0; i < N; i++) {
+  if (!moving[i]) continue;
+  let rem = spd[i] * dt;
+  while (rem > 0) {
+   const tx = nc[i] * S, ty = nr[i] * S, dx = tx - ax[i], dy = ty - ay[i], d = Math.abs(dx) + Math.abs(dy);
+   if (d <= rem) {
+    ax[i] = tx; ay[i] = ty; rem -= d; cc[i] = nc[i]; cr[i] = nr[i];
+    if (inAud[i]) pass[cr[i] * COLS + cc[i]] += 1;
+    if (cc[i] === tc[i] && cr[i] === tr[i]) { moving[i] = 0; if (cc[i] === hc[i] && cr[i] === hr[i]) visible[i] = 0; break; }
+    nextNode(i);
+   } else { const m = rem / d; ax[i] += dx * m; ay[i] += dy * m; rem = 0; }
+  }
+  if (!fl) continue;
+  const gx = ax[i] / CELL | 0, gy = ay[i] / CELL | 0, list = cov[gy * GC + gx];
+  if (list) for (let k = 0; k < list.length; k++) { const si = list[k]; expose(i, si, dd); }
+  for (let si = 0; si < screens.length; si++) if (FMT[screens[si].f].k === 'bus') expose(i, si, dd);
+ }
+}
+function expose(i, si, dd) {
+ const s = screens[si], r = FMT[s.f].r, dx = ax[i] - s.x, dy = ay[i] - s.y;
+ if (dx * dx + dy * dy > r * r) return;
+ const k = i * MAXS + si; if (lastExp[k] === dd + 1) return;
+ lastExp[k] = dd + 1; if (rnd() > FMT[s.f].see) return; freq[i]++; exposures++; if (inAud[i]) audExposures++;
+ s.hits = (s.hits || 0) + 1;
+ if (pings.length < 260 && rnd() < 6 / speed) pings.push({x: ax[i], y: ay[i], sx: s.x, sy: s.y, t: 1, hot: freq[i] >= 3});
+}
+function nextNode(i) {
+ const dc = tc[i] - cc[i], dr = tr[i] - cr[i];
+ const sx = Math.sign(dc), sy = Math.sign(dr);
+ let horiz = Math.abs(dc) > 0 && (Math.abs(dr) === 0 || rnd() < Math.abs(dc) / (Math.abs(dc) + Math.abs(dr)));
+ let c = cc[i] + (horiz ? sx : 0), r = cr[i] + (horiz ? 0 : sy);
+ if (!land(c, r)) { horiz = !horiz; c = cc[i] + (horiz ? sx : 0); r = cr[i] + (horiz ? 0 : sy); }
+ if (!land(c, r) || (c === cc[i] && r === cr[i])) { c = cc[i] + 1; r = cr[i]; if (!land(c, r)) { c = cc[i]; r = cr[i] + (sy || 1); } if (!land(c, r)) { moving[i] = 0; return; } }
+ nc[i] = c; nr[i] = r;
+}
+function trips() {
+ const hour = simT % 24;
+ for (let i = 0; i < N; i++) {
+  const k = tripI[i]; if (k >= tripN[i] || tripH[i * 6 + k] > hour) continue;
+  tripI[i] = k + 1; tc[i] = tripC[i * 6 + k]; tr[i] = tripR[i * 6 + k];
+  if (tc[i] !== cc[i] || tr[i] !== cr[i]) { moving[i] = 1; visible[i] = 1; nc[i] = cc[i]; nr[i] = cr[i]; ax[i] = cc[i] * S; ay[i] = cr[i] * S; nextNode(i); }
+ }
+}
+function advance(hours) {
+ let left = hours;
+ while (left > 0) {
+  const dt = Math.min(.02, left); left -= dt;
+  const d = Math.floor(simT / 24);
+  if (d !== day) { day = d; planDay(((day % 7) + 7) % 7); if (mode === 'flight') { curve.push(stats()); if (day >= DAYS) { finish(); return; } } }
+  trips(); step(dt); simT += dt;
+ }
+}
+
+// ---------- stats ----------
+function stats() {
+ let a = 0, r1 = 0, r3 = 0, sf = 0; const hist = new Array(8).fill(0);
+ for (let i = 0; i < N; i++) { if (!inAud[i]) continue; a++; const f = freq[i]; sf += f; if (f >= 1) r1++; if (f >= 3) r3++; hist[f >= 10 ? 7 : f >= 6 ? 6 : f] ++; }
+ const cost = spent();
+ return { a, r1: r1 / a * 100, r3: r3 / a * 100, af: r1 ? sf / r1 : 0, grp: sf / a * 100, cpm: audExposures ? cost / audExposures : 0, hist, day: mode === 'flight' ? Math.min(DAYS, simT / 24) : 0 };
+}
+
+// ---------- ui ----------
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d'), stage = $('stage');
+const money = n => '$' + (n >= 1000 ? Math.round(n / 1000) + 'k' : Math.round(n));
+const money2 = n => '$' + n.toFixed(2);
+$('brief').innerHTML = BRIEFS.map((b, i) => `<option value="${i}">${b.brand}, ${b.cat.toLowerCase()}</option>`).join('');
+$('fmts').innerHTML = FMT.map((f, i) => `<button class="fmt" type="button" data-f="${i}" aria-pressed="${i === fmtSel}"><b>${f.name} ${money(f.cost)}</b><span>${f.note}</span></button>`).join('');
+let toastT = 0;
+function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 1800); }
+
+function renderBrief() {
+ const b = BRIEFS[briefI]; $('brief').value = briefI; $('brand').textContent = b.brand; $('ask').textContent = b.ask;
+ renderBudget();
+}
+function renderBudget() {
+ const b = BRIEFS[briefI], s = spent();
+ $('spent').textContent = money(s) + ' spent'; $('left').textContent = money(b.budget - s) + ' left of ' + money(b.budget);
+ $('budgetI').style.width = Math.min(100, s / b.budget * 100) + '%';
+ const g = {}; screens.forEach(x => g[x.f] = (g[x.f] || 0) + 1);
+ $('plan').innerHTML = FMT.map((f, i) => g[i] ? `<li><b>${g[i]} × ${f.name}</b><span>${money(g[i] * f.cost)}</span></li>` : '').join('');
+ $('planNote').textContent = screens.length ? (byAgent ? 'Plan drafted by the planner agent. Edit it or launch it.' : screens.length + ' placements, your plan.') : 'No placements yet.';
+ $('launch').textContent = mode === 'flight' ? 'Stop flight' : 'Launch flight';
+ $('agent').disabled = $('clear').disabled = mode === 'flight';
+}
+function renderStats() {
+ const st = stats(), b = BRIEFS[briefI];
+ const k = [
+  ['Reach 3+', st.r3.toFixed(1) + '%', 'goal'],
+  ['Goal', b.goal + '% at 3+', ''],
+  ['Reach 1+', st.r1.toFixed(1) + '%', ''],
+  ['Avg frequency', st.af.toFixed(1) + 'x', ''],
+  ['Target GRPs', Math.round(st.grp), ''],
+  ['Target CPM', st.cpm ? money2(st.cpm) : 'n/a', ''],
+ ];
+ $('kpis').innerHTML = k.map(x => `<div class="${x[2]}"><b>${x[1]}</b><span>${x[0]}</span></div>`).join('');
+ const labels = ['0', '1', '2', '3', '4', '5', '6-9', '10+'], mx = Math.max(1, ...st.hist);
+ $('hist').innerHTML = st.hist.map((v, i) => `<div class="${i === 0 ? 'f0' : i >= 3 ? 'f3' : ''}"><span>${labels[i]}</span><i style="width:${v / mx * 100}%"></i><em>${(v / st.a * 100).toFixed(0)}%</em></div>`).join('');
+ drawCurve(st);
+ return st;
+}
+function drawCurve(st) {
+ const c = $('curve'), dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+ if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
+ const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+ const X = d => 4 + d / DAYS * (w - 8), Y = p => h - 14 - p / 100 * (h - 22);
+ g.strokeStyle = 'rgba(250,250,248,.1)'; g.lineWidth = 1;
+ for (let wk = 0; wk <= 4; wk++) { g.beginPath(); g.moveTo(X(wk * 7), 6); g.lineTo(X(wk * 7), h - 14); g.stroke(); }
+ g.fillStyle = '#8B8B94'; g.font = '12px Inter, sans-serif';
+ for (let wk = 1; wk <= 4; wk++) g.fillText('Wk ' + wk, X(wk * 7 - 3.5) - 14, h - 1);
+ g.setLineDash([4, 4]); g.strokeStyle = 'rgba(255,77,61,.7)'; g.beginPath(); g.moveTo(X(0), Y(BRIEFS[briefI].goal)); g.lineTo(X(DAYS), Y(BRIEFS[briefI].goal)); g.stroke(); g.setLineDash([]);
+ const pts = curve.slice(); if (mode === 'flight') pts.push(st);
+ for (const [key, col] of [['r1', '#FAFAF8'], ['r3', '#FF4D3D']]) {
+  g.strokeStyle = col; g.lineWidth = 2; g.beginPath();
+  pts.forEach((p, i) => { const x = X(p.day), y = Y(p[key]); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+ }
+}
+
+// ---------- drawing ----------
+let view = {s: 1, ox: 0, oy: 0, w: 0, h: 0, dpr: 1};
+let dayLayer, nightLayer, heatCv = document.createElement('canvas');
+heatCv.width = GC; heatCv.height = GR;
+const hctx = heatCv.getContext('2d'), himg = hctx.createImageData(GC, GR);
+const wx = x => view.ox + x * view.s, wy = y => view.oy + y * view.s;
+
+function resize() {
+ const r = stage.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+ view.w = r.width; view.h = r.height; view.dpr = dpr;
+ cv.width = r.width * dpr; cv.height = r.height * dpr;
+ const small = r.width < 600, pad = small ? 10 : 28, top = small ? 52 : 60;
+ view.s = Math.min((r.width - pad * 2) / W, (r.height - top - pad) / H);
+ view.ox = (r.width - W * view.s) / 2; view.oy = top + (r.height - top - pad - H * view.s) / 2;
+ dayLayer = buildLayer(false); nightLayer = buildLayer(true);
+}
+function buildLayer(night) {
+ const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
+ const g = c.getContext('2d'); g.scale(view.dpr, view.dpr);
+ const sc = view.s; seed = 99;
+ // ocean
+ const og = g.createLinearGradient(0, 0, view.w * .3, 0); og.addColorStop(0, night ? '#06090d' : '#0b131b'); og.addColorStop(1, night ? '#0a0f15' : '#0f1a24');
+ g.fillStyle = og; g.fillRect(0, 0, view.w, view.h);
+ // land
+ g.fillStyle = night ? '#0d0d11' : '#131318';
+ g.beginPath(); g.moveTo(wx(COAST[0] * S - S * .5), 0);
+ for (let r = 0; r < ROWS; r++) { const x = wx(COAST[r] * S - S * .5); g.lineTo(x, wy(r * S - S * .5)); g.lineTo(x, wy(r * S + S * .5)); }
+ g.lineTo(wx(COAST[ROWS - 1] * S - S * .5), view.h); g.lineTo(view.w, view.h); g.lineTo(view.w, 0); g.closePath(); g.fill();
+ // surf line
+ g.strokeStyle = night ? 'rgba(120,170,210,.12)' : 'rgba(150,200,230,.18)'; g.lineWidth = 1;
+ for (let k = 1; k <= 3; k++) { g.beginPath(); for (let r = 0; r < ROWS; r++) { const x = wx(COAST[r] * S - S * .5 - k * 7); r ? g.lineTo(x, wy(r * S)) : g.moveTo(x, wy(r * S)); } g.stroke(); }
+ // blocks with windows
+ for (let r = 0; r < ROWS - 1; r++) for (let c = 0; c < COLS - 1; c++) {
+  if (!land(c, r) || !land(c, r + 1)) continue;
+  const x = wx(c * S + 3), y = wy(r * S + 3), bw = (S - 6) * sc;
+  const shade = 18 + rnd() * 8 | 0;
+  g.fillStyle = night ? `rgb(${shade - 4},${shade - 4},${shade})` : `rgb(${shade + 6},${shade + 6},${shade + 12})`;
+  g.fillRect(x, y, bw, bw);
+  g.fillStyle = night ? 'rgba(0,0,0,.35)' : 'rgba(0,0,0,.25)'; g.fillRect(x + bw * .55, y + bw * .55, bw * .45, bw * .45);
+  const nWin = night ? 6 : 2;
+  for (let k = 0; k < nWin; k++) if (rnd() < .6) { g.fillStyle = night ? `rgba(255,244,225,${.25 + rnd() * .5})` : 'rgba(255,255,255,.08)'; g.fillRect(x + rnd() * (bw - 2), y + rnd() * (bw - 2), 1.4, 1.4); }
+ }
+ // boulevards (decor)
+ g.strokeStyle = night ? 'rgba(250,250,248,.05)' : 'rgba(250,250,248,.07)'; g.lineWidth = Math.max(1, sc * 2.4);
+ for (const r of [3, 9, 15, 21]) { g.beginPath(); g.moveTo(wx(COAST[r] * S), wy(r * S)); g.lineTo(wx(W), wy(r * S)); g.stroke(); }
+ for (const c of [12, 22, 33]) { g.beginPath(); g.moveTo(wx(c * S), wy(0)); g.lineTo(wx(c * S), wy(H)); g.stroke(); }
+ // stadium
+ g.strokeStyle = night ? 'rgba(250,250,248,.35)' : 'rgba(250,250,248,.25)'; g.lineWidth = 1.5;
+ g.beginPath(); g.ellipse(wx(STADIUM[0] * S + S / 2), wy(STADIUM[1] * S + S / 2), S * sc * .9, S * sc * .6, 0, 0, Math.PI * 2); g.stroke();
+ // labels
+ g.font = `600 ${Math.max(12, Math.min(14, sc * 13))}px Inter, sans-serif`; g.textAlign = 'center';
+ for (const d of D) { g.fillStyle = 'rgba(250,250,248,.42)'; g.fillText(d[0], wx(d[1] * S), wy(d[2] * S - S * .9)); }
+ g.fillStyle = 'rgba(150,190,220,.35)'; g.save(); g.translate(wx(S * .6), wy(H * .55)); g.rotate(-Math.PI / 2); g.fillText('Pacific', 0, 0); g.restore();
+ return c;
+}
+
+function nightness(h) { if (h >= 7 && h <= 17.5) return 0; if (h > 17.5 && h < 20) return (h - 17.5) / 2.5; if (h > 5 && h < 7) return 1 - (h - 5) / 2; return 1; }
+
+let hover = null;
+function draw(now) {
+ const g = ctx, dpr = view.dpr; g.setTransform(1, 0, 0, 1, 0, 0);
+ const hour = simT % 24, nt = nightness(hour);
+ g.globalAlpha = 1; g.drawImage(dayLayer, 0, 0); if (nt > 0) { g.globalAlpha = nt; g.drawImage(nightLayer, 0, 0); g.globalAlpha = 1; }
+ g.setTransform(dpr, 0, 0, dpr, 0, 0);
+ const sc = view.s;
+ // heat
+ if (showHeat) {
+  let mx = 0; for (let k = 0; k < heat.length; k++) if (heat[k] > mx) mx = heat[k];
+  if (mx > 0) {
+   const d = himg.data;
+   for (let k = 0; k < heat.length; k++) { const v = Math.min(1, heat[k] / mx * 1.6); d[k * 4] = 255; d[k * 4 + 1] = 50 + v * 70; d[k * 4 + 2] = 45; d[k * 4 + 3] = v * v * 210; }
+   hctx.putImageData(himg, 0, 0); g.imageSmoothingEnabled = true;
+   g.globalAlpha = .75; g.drawImage(heatCv, wx(-CELL / 2), wy(-CELL / 2), GC * CELL * sc, GR * CELL * sc); g.globalAlpha = 1;
+  }
+ }
+ // screen radii
+ for (const s of screens) {
+  const f = FMT[s.f], x = wx(s.x), y = wy(s.y), r = f.r * sc;
+  if (f.k === 'bus') { const [a, b] = busRange(s.r); g.strokeStyle = 'rgba(255,77,61,.18)'; g.lineWidth = f.r * 2 * sc; g.lineCap = 'round'; g.beginPath(); g.moveTo(wx(a), y); g.lineTo(wx(b), y); g.stroke(); g.lineCap = 'butt'; }
+  g.fillStyle = 'rgba(216,7,7,.10)'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  const pulse = Math.min(1, (s.flash || 0)); s.flash = (s.flash || 0) * .9;
+  g.strokeStyle = `rgba(255,77,61,${.35 + pulse * .5})`; g.lineWidth = 1; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke();
+ }
+ // agents
+ const fl = mode !== 'scout', aud = BRIEFS[briefI].aud !== 'all', ds = Math.max(1, Math.min(1.6, view.s * 1.5));
+ for (let pass = 0; pass < 3; pass++) {
+  g.fillStyle = pass === 0 ? 'rgba(170,170,185,.38)' : pass === 1 ? '#FAFAF8' : '#FF4D3D';
+  const sz = (pass === 0 ? 1.7 : 2.6) * ds;
+  for (let i = 0; i < N; i++) {
+   if (!visible[i]) continue;
+   const x = wx(ax[i]), y = wy(ay[i]);
+   if (!moving[i]) { if (pass === 0) { g.globalAlpha = .45; g.fillRect(x - .8, y - .8, 1.6, 1.6); g.globalAlpha = 1; } continue; }
+   const f = freq[i], p = aud && !inAud[i] ? 0 : !fl ? 1 : f >= 3 ? 2 : f >= 1 ? 1 : 0;
+   if (p !== pass) continue;
+   g.fillRect(x - sz / 2, y - sz / 2, sz, sz);
+  }
+ }
+ // pings
+ g.lineWidth = 1;
+ for (let k = pings.length - 1; k >= 0; k--) {
+  const p = pings[k]; p.t -= .045; if (p.t <= 0) { pings.splice(k, 1); continue; }
+  g.strokeStyle = p.hot ? `rgba(255,77,61,${p.t * .8})` : `rgba(250,250,248,${p.t * .5})`;
+  g.beginPath(); g.moveTo(wx(p.x), wy(p.y)); g.lineTo(wx(p.sx), wy(p.sy)); g.stroke();
+ }
+ // screens
+ for (const s of screens) drawScreen(g, s, now, 1);
+ // ghost
+ if (hover && mode === 'scout') {
+  const f = FMT[fmtSel], ok = spent() + f.cost <= BRIEFS[briefI].budget, x = wx(hover.x), y = wy(hover.y);
+  if (hover.hit != null) { g.strokeStyle = '#FAFAF8'; g.setLineDash([3, 3]); g.beginPath(); g.arc(x, y, 12, 0, 7); g.stroke(); g.setLineDash([]); label(g, 'Remove', x, y - 18); }
+  else {
+   g.setLineDash([4, 4]); g.strokeStyle = ok ? 'rgba(250,250,248,.8)' : 'rgba(139,139,148,.7)';
+   if (f.k === 'bus') { const [a, b] = busRange(hover.r); g.beginPath(); g.moveTo(wx(a), y); g.lineTo(wx(b), y); g.stroke(); }
+   g.beginPath(); g.arc(x, y, f.r * sc, 0, 7); g.stroke(); g.setLineDash([]);
+   drawScreen(g, {f: fmtSel, x: hover.x, y: hover.y}, now, ok ? .7 : .3);
+   label(g, ok ? `${f.name} ${money(f.cost)}` : 'Over budget', x, y - f.r * sc - 8);
+  }
+ }
+}
+function label(g, t, x, y) { g.font = '600 13px Inter, sans-serif'; g.textAlign = 'center'; const w = g.measureText(t).width + 12; g.fillStyle = 'rgba(11,11,14,.85)'; g.fillRect(x - w / 2, y - 14, w, 20); g.fillStyle = '#FAFAF8'; g.fillText(t, x, y + 1); }
+function drawScreen(g, s, now, a) {
+ const f = FMT[s.f], x = wx(s.x), y = wy(s.y), sc = Math.max(.7, view.s);
+ g.globalAlpha = a;
+ const flick = .85 + .15 * Math.sin(now / 90 + s.x);
+ if (f.k === 'wild') { g.fillStyle = '#FAFAF8'; g.fillRect(x - 3 * sc, y - 4 * sc, 6 * sc, 8 * sc); g.fillStyle = '#D80707'; g.fillRect(x - 3 * sc, y - 4 * sc, 6 * sc, 3 * sc); }
+ else if (f.k === 'bull') {
+  g.fillStyle = '#55555f'; g.fillRect(x - .8, y - 4 * sc, 1.6, 8 * sc);
+  g.fillStyle = '#FAFAF8'; g.fillRect(x - 9 * sc, y - 12 * sc, 18 * sc, 8 * sc); g.fillStyle = '#D80707'; g.fillRect(x - 9 * sc, y - 12 * sc, 7 * sc, 8 * sc);
+  g.fillStyle = '#0B0B0E'; g.fillRect(x - .5 * sc, y - 9.5 * sc, 7 * sc, 1.5 * sc);
+ } else if (f.k === 'spec') {
+  g.fillStyle = `rgba(255,77,61,${.18 * flick})`; g.beginPath(); g.arc(x, y - 8 * sc, 20 * sc, 0, 7); g.fill();
+  g.fillStyle = '#1b1b22'; g.fillRect(x - 15 * sc, y - 20 * sc, 30 * sc, 22 * sc);
+  const gr = g.createLinearGradient(x - 14 * sc, 0, x + 14 * sc, 0); gr.addColorStop(0, '#D80707'); gr.addColorStop(1, '#FF4D3D');
+  g.globalAlpha = a * flick; g.fillStyle = gr; g.fillRect(x - 13.5 * sc, y - 18.5 * sc, 27 * sc, 19 * sc);
+  g.fillStyle = '#FAFAF8'; const ph = (now / 600 + s.x) % 3 | 0;
+  if (ph === 0) g.fillRect(x - 9 * sc, y - 12 * sc, 18 * sc, 3 * sc); else if (ph === 1) { g.beginPath(); g.arc(x, y - 9 * sc, 5 * sc, 0, 7); g.fill(); } else { g.fillRect(x - 9 * sc, y - 14 * sc, 10 * sc, 2 * sc); g.fillRect(x - 9 * sc, y - 9 * sc, 14 * sc, 2 * sc); }
+  g.globalAlpha = a;
+ } else {
+  g.fillStyle = '#FAFAF8'; g.beginPath(); g.roundRect ? g.roundRect(x - 9 * sc, y - 3.5 * sc, 18 * sc, 7 * sc, 2 * sc) : g.rect(x - 9 * sc, y - 3.5 * sc, 18 * sc, 7 * sc); g.fill();
+  g.fillStyle = '#D80707'; g.fillRect(x - 9 * sc, y - 3.5 * sc, 18 * sc, 3 * sc);
+  g.fillStyle = '#0B0B0E'; g.fillRect(x - 7 * sc, y + 2 * sc, 2.5 * sc, 1.6 * sc); g.fillRect(x + 4.5 * sc, y + 2 * sc, 2.5 * sc, 1.6 * sc);
+ }
+ g.globalAlpha = 1;
+}
+
+// ---------- heat accumulate ----------
+function accumulateHeat() {
+ for (let k = 0; k < heat.length; k++) heat[k] *= .996;
+ for (let i = 0; i < N; i++) if (moving[i] && inAud[i]) { const k = (ay[i] / CELL | 0) * GC + (ax[i] / CELL | 0); heat[k] += 1; }
+}
+
+// ---------- interaction ----------
+function toWorld(e) { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left - view.ox) / view.s, (e.clientY - r.top - view.oy) / view.s]; }
+function hitTest(x, y) { for (let k = screens.length - 1; k >= 0; k--) { const s = screens[k]; if (Math.abs(s.x - x) < 14 && Math.abs(s.y - y) < 14) return k; } return null; }
+function snap(x, y) { const c = Math.round(x / S), r = Math.round(y / S); return land(c, r) ? {c, r, x: c * S, y: r * S} : null; }
+cv.addEventListener('pointermove', e => {
+ const [x, y] = toWorld(e); const h = hitTest(x, y);
+ if (h != null) { const s = screens[h]; hover = {x: s.x, y: s.y, r: s.r, hit: h}; return; }
+ const n = snap(x, y); hover = n ? {...n, hit: null} : null;
+});
+cv.addEventListener('pointerleave', () => hover = null);
+cv.addEventListener('pointerdown', e => {
+ if (mode !== 'scout') { if (mode === 'flight') toast('Flight is live. Stop it to change the plan.'); return; }
+ const [x, y] = toWorld(e); const h = hitTest(x, y);
+ if (h != null) { screens.splice(h, 1); byAgent = false; afterPlanChange(); hover = null; return; }
+ const n = snap(x, y); if (!n) return;
+ const f = FMT[fmtSel]; if (spent() + f.cost > BRIEFS[briefI].budget) { toast('That would go over budget'); return; }
+ if (screens.length >= MAXS) { toast('Plan is full'); return; }
+ screens.push({f: fmtSel, c: n.c, r: n.r, x: n.x, y: n.y, dir: 1}); byAgent = false; afterPlanChange();
+});
+function afterPlanChange() { rebuildCov(); renderBudget(); save(); }
+document.querySelectorAll('.fmt').forEach(b => b.addEventListener('click', () => selFmt(+b.dataset.f)));
+function selFmt(i) { fmtSel = i; document.querySelectorAll('.fmt').forEach(b => b.setAttribute('aria-pressed', +b.dataset.f === i)); }
+document.querySelectorAll('[data-sp]').forEach(b => b.addEventListener('click', () => { speed = +b.dataset.sp; document.querySelectorAll('[data-sp]').forEach(x => x.setAttribute('aria-pressed', x === b)); }));
+$('pause').addEventListener('click', () => { paused = !paused; $('pause').textContent = paused ? 'Play' : 'Pause'; $('pause').setAttribute('aria-pressed', paused); });
+$('heat').addEventListener('click', () => { showHeat = !showHeat; $('heat').setAttribute('aria-pressed', showHeat); });
+$('brief').addEventListener('change', e => loadBrief(+e.target.value));
+$('clear').addEventListener('click', () => { screens = []; byAgent = false; afterPlanChange(); });
+$('launch').addEventListener('click', () => mode === 'flight' ? stopFlight() : launch());
+$('agent').addEventListener('click', planner);
+$('replan').addEventListener('click', () => { $('end').hidden = true; toScout(); });
+$('nextBrief').addEventListener('click', () => { $('end').hidden = true; loadBrief((briefI + 1) % BRIEFS.length); });
+addEventListener('keydown', e => {
+ if (e.target.tagName === 'SELECT') return;
+ if (e.key >= '1' && e.key <= '4') selFmt(+e.key - 1);
+ if (e.key === ' ') { e.preventDefault(); $('pause').click(); }
+ if (e.key === 'h' || e.key === 'H') $('heat').click();
+});
+
+function resetCounters() { freq.fill(0); lastExp.fill(0); exposures = 0; audExposures = 0; curve = []; pings = []; screens.forEach(s => { s.hits = 0; s.x = s.c * S; s.dir = 1; }); }
+function launch() {
+ if (!screens.length) { toast('Place a screen first'); return; }
+ mode = 'flight'; resetCounters(); simT = 0; day = -1;
+ for (let i = 0; i < N; i++) { moving[i] = 0; visible[i] = 0; cc[i] = nc[i] = tc[i] = hc[i]; cr[i] = nr[i] = tr[i] = hr[i]; ax[i] = hc[i] * S; ay[i] = hr[i] * S; }
+ showHeat = false; $('heat').setAttribute('aria-pressed', false);
+ $('hint').textContent = 'Grey dots have not seen it yet, white have seen it once or twice, red have seen it three times or more.';
+ renderBudget();
+}
+function stopFlight() { toScout(); }
+function toScout() { mode = 'scout'; resetCounters(); $('hint').textContent = 'Tap a corner to place. Tap a screen to remove it. Red glow is where your audience travels.'; showHeat = true; $('heat').setAttribute('aria-pressed', true); renderBudget(); renderStats(); }
+function finish() {
+ mode = 'done'; const st = stats(); curve[curve.length - 1] = st; const b = BRIEFS[briefI], win = st.r3 >= b.goal;
+ $('endH').textContent = win ? 'Goal hit' : 'Goal missed'; $('endH').className = win ? 'win' : '';
+ $('endP').textContent = (win ? `${st.r3.toFixed(1)}% of the audience saw ${b.brand} 3+ times against a ${b.goal}% goal.` : `${st.r3.toFixed(1)}% reached 3+, short of the ${b.goal}% goal. Look at where the red glow runs and try again.`) + (byAgent ? ' This was the planner agent\u2019s plan.' : '') + bestLine(st);
+ $('endG').innerHTML = [[st.r3.toFixed(1) + '%', 'Reach 3+'], [st.r1.toFixed(1) + '%', 'Reach 1+'], [st.af.toFixed(1) + 'x', 'Avg frequency'], [Math.round(st.grp), 'Target GRPs'], [money2(st.cpm), 'Target CPM'], [money(spent()), 'Spent']].map(x => `<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join('');
+ $('end').hidden = false; renderBudget(); renderStats();
+}
+function bestLine(st) {
+ try {
+  const key = 'buycity-best-' + briefI + (byAgent ? '-agent' : ''), prev = JSON.parse(localStorage.getItem(key) || 'null');
+  if (!prev || st.r3 > prev) localStorage.setItem(key, JSON.stringify(st.r3));
+  const other = JSON.parse(localStorage.getItem('buycity-best-' + briefI + (byAgent ? '' : '-agent')) || 'null');
+  return other != null ? ` ${byAgent ? 'Your best' : 'The planner\u2019s best'} here: ${other.toFixed(1)}%.` : '';
+ } catch (e) { return ''; }
+}
+
+// ---------- planner agent ----------
+function planner() {
+ if (mode !== 'scout') return;
+ const b = BRIEFS[briefI]; let tot = 0; for (const v of pass) tot += v;
+ if (tot < 200) { toast('Let the planner watch traffic a few more seconds'); return; }
+ const cand = [];
+ for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (land(c, r)) for (const fi of [0, 1, 2]) cand.push({c, r, fi});
+ const covered = new Float32Array(COLS * ROWS); const chosen = []; let budget = b.budget;
+ const val = (c, r, fi) => { const R = FMT[fi].r / S, Ri = Math.ceil(R); let v = 0; for (let y = r - Ri; y <= r + Ri; y++) for (let x = c - Ri; x <= c + Ri; x++) { if (x < 0 || y < 0 || x >= COLS || y >= ROWS) continue; if ((x - c) ** 2 + (y - r) ** 2 > R * R) continue; const k = y * COLS + x; v += pass[k] / (1 + covered[k] * .9); } return v; };
+ for (let guard = 0; guard < MAXS; guard++) {
+  let best = null, bs = 0;
+  for (const q of cand) { const f = FMT[q.fi]; if (f.cost > budget) continue; const s = val(q.c, q.r, q.fi) / f.cost; if (s > bs) { bs = s; best = q; } }
+  if (!best) break;
+  chosen.push(best); budget -= FMT[best.fi].cost;
+  const R = FMT[best.fi].r / S, Ri = Math.ceil(R);
+  for (let y = best.r - Ri; y <= best.r + Ri; y++) for (let x = best.c - Ri; x <= best.c + Ri; x++) { if (x < 0 || y < 0 || x >= COLS || y >= ROWS) continue; if ((x - best.c) ** 2 + (y - best.r) ** 2 <= R * R) covered[y * COLS + x] += 1; }
+ }
+ screens = chosen.map(q => ({f: q.fi, c: q.c, r: q.r, x: q.c * S, y: q.r * S, dir: 1}));
+ byAgent = true; afterPlanChange(); toast(`Planner placed ${screens.length} screens`);
+}
+
+// ---------- persistence ----------
+function snapshot() { return {briefI, fmtSel, byAgent, screens: screens.map(s => [s.f, s.c, s.r])}; }
+function save() { try { localStorage.setItem('buycity-plan', JSON.stringify(snapshot())); } catch (e) {} }
+function loadBrief(i) {
+ briefI = i; screens = []; byAgent = false; setAudience(); toScout(); afterPlanChange(); renderBrief();
+}
+function restore(d) {
+ if (!d || !d.screens) { try { d = JSON.parse(localStorage.getItem('buycity-plan') || 'null'); } catch (e) { d = null; } }
+ if (d && BRIEFS[d.briefI]) { briefI = d.briefI; selFmt(d.fmtSel | 0); byAgent = !!d.byAgent; screens = (d.screens || []).filter(s => FMT[s[0]] && land(s[1], s[2])).map(s => ({f: s[0], c: s[1], r: s[2], x: s[1] * S, y: s[2] * S, dir: 1})); }
+ setAudience(); rebuildCov(); renderBrief(); renderStats();
+}
+
+// ---------- loop ----------
+let last = performance.now(), statT = 0;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function frame(now) {
+ const dt = Math.min(.05, (now - last) / 1000); last = now;
+ if (!paused && mode !== 'done') {
+  advance(dt * speed * 24 / DAY_SEC);
+  if (mode === 'scout') accumulateHeat();
+ }
+ draw(now);
+ if (mode === 'flight') { const h = simT % 24, d = Math.floor(simT / 24); $('clockT').textContent = `Week ${Math.min(4, (d / 7 | 0) + 1)} \u00b7 ${DOW[d % 7]} ${String(h | 0).padStart(2, '0')}:${String((h % 1) * 60 | 0).padStart(2, '0')}`; $('clockS').textContent = d % 7 === 6 ? 'Game day in Inglewood' : d % 7 >= 5 ? 'Weekend, everyone heads to the beach' : h > 19 ? 'Night out' : (h > 6.5 && h < 9.5) || (h > 16.5 && h < 19) ? 'Rush hour' : 'Flight running'; $('progI').style.width = Math.min(100, simT / 24 / DAYS * 100) + '%'; }
+ else if (mode === 'done') { $('clockT').textContent = 'Flight complete'; $('clockS').textContent = 'Four weeks, ' + DAYS + ' days'; $('progI').style.width = '100%'; }
+ else if (mode === 'scout') { const h = simT % 24; $('clockT').textContent = `Scouting \u00b7 ${String(h | 0).padStart(2, '0')}:00`; $('clockS').textContent = 'Traffic is live. Pick a format and tap a street corner.'; $('progI').style.width = '0'; }
+ if (now - statT > 250) { statT = now; renderStats(); }
+ requestAnimationFrame(frame);
+}
+
+window.claude?.hot?.snapshot?.(snapshot);
+const start = d => { resize(); restore(d); if (reduce) { speed = 1; } requestAnimationFrame(frame); };
+const ro = new ResizeObserver(() => resize()); ro.observe(stage);
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? null);
+window.__buy = { BRIEFS, setPlan: l => { screens = l.map(([f, c, r]) => ({f, c, r, x: c * S, y: r * S, dir: 1})); afterPlanChange(); }, get stats() { return stats(); }, get screens() { return screens; }, planner, launch, advance, loadBrief, get mode() { return mode; }, setBrief: loadBrief };
+}
+</script>
+</body>
+</html>
