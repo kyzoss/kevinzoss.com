@@ -1,0 +1,40 @@
+#learn,#advance{background:#fff2db;color:#271332;font-weight:bold;padding:0 20px}
+#learn:hover,#advance:hover{background:#ffbf86}
+.study h1,.study footer,.study #rec,.study #help,.study .caption svg,.study #chord,.study #bar{display:none}
+.study #help{display:flex}
+.study{min-height:660px}
+.study #strings{height:40%;min-height:230px}
+article{margin:auto 5vw;color:#fff7e7;text-shadow:0 1px 5px #32153098;width:min(490px,50vw)}
+article small{color:#ffebbd}article h2{font-size:clamp(28px,4.2vw,64px);line-height:1.04;letter-spacing:-.05em;margin:6px 0 10px}
+#tip{line-height:1.4;font-weight:500;background:#261333ad;padding:10px 14px;border-radius:12px;width:fit-content}
+#score{display:flex;gap:5px;margin-top:12px}
+#score span{border-radius:9px;background:#22132fba;width:42px;text-align:center;line-height:36px;font-weight:bold}
+#score .done{color:#a4f7cf;background:#17343e}
+#score .current{background:#ffcc86;color:#2f1536;text-shadow:none}
+.study .notes span{position:relative;height:100%;border-radius:10px;padding-left:5px}
+.study .notes b{display:block}
+.study .notes .target{background:#ffb15b24;color:#ffe98e}
+.target:after{content:'';position:absolute;left:50%;width:17px;height:17px;background:#ffdf95;border-radius:50%;box-shadow:0 0 0 6px #ffbf7155,0 0 22px #ffa857;transform:translateX(-50%);animation:pulse .65s infinite alternate}
+.target.bend:after{left:calc(95% - 27px)}
+aside{margin:0 5vw;padding:1.6vh 0 3vh;border-top:1px solid #fff3}
+aside:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:12px}
+aside button{border:1px solid #fff5;padding:0 20px}button:disabled{opacity:.45;cursor:default}
+#message{font-weight:bold;color:#ffda9f}
+#message.miss{color:#ffadab}
+#message.win{color:#a4f7cf}
+dialog [data-unit]{justify-content:space-between;text-align:left;line-height:1.2}
+dialog [data-unit] strong{color:#99e9c5}
+@media(max-width:750px){
+#learn{padding:0 11px;font-size:14px}header .row{gap:5px}
+.study header{padding:10px 5vw}
+article{width:90%;margin:auto 5vw}
+article h2{font-size:32px}
+#tip{font-size:15px;padding:7px 10px;line-height:1.3}
+#score span{line-height:32px}
+aside:not([hidden]){display:block;padding:8px 0 14px}
+aside .row{gap:6px}aside button,#advance{flex:1;padding:0 6px;font-size:14px}
+#message{min-height:42px;font-size:15px}
+.study section{height:32px}.study #strings{height:38%}
+.target.bend:after{left:94%}
+}
+@media(max-width:420px){main:not(.study) .brand{font-size:0;gap:0}#rec{font-size:11px}}
