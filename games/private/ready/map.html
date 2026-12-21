@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<base href="/play/ready/" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex" />
+<meta name="theme-color" content="#F3EDE3" />
+<meta name="description" content="Offline map of the South Bay: hospitals, fire stations, water, shelters, your saved pins." />
+<title>Map</title>
+<script>
+  // Night mode before first paint: the same saved choice as the Ready hub, else on from 8 pm to 6 am.
+  (function () {
+    var night = null;
+    try { var p = JSON.parse(localStorage.getItem("kz.ready.prefs.v1") || "{}"); if (typeof p.night === "boolean") night = p.night; } catch (e) {}
+    if (night === null) { var h = new Date().getHours(); night = h >= 20 || h < 6; }
+    if (night) document.documentElement.setAttribute("data-theme", "night");
+  })();
+</script>
+<link rel="stylesheet" href="map.css" />
+</head>
+<body>
+<header class="mbar">
+  <a class="mback" href="index.html">&larr; Ready</a>
+  <h1 class="mtitle">Map</h1>
+  <a class="mgames" href="/play/">games</a>
+  <button class="mnight" id="nightBtn" type="button" aria-pressed="false">Night</button>
+</header>
+
+<div class="msearch">
+  <label class="sr" for="q">Search streets, places and services</label>
+  <input id="q" type="search" placeholder="Search a street, place, hospital..." autocomplete="off" enterkeyhint="search" />
+  <button class="qclear" id="qClear" type="button" aria-label="Clear search" hidden>&times;</button>
+  <ul class="qres" id="qRes" role="listbox" hidden></ul>
+</div>
+
+<main class="mwrap" id="wrap">
+  <canvas id="map" aria-label="Map of the South Bay. Use the buttons below to find places." role="img"></canvas>
+  <div class="mstate" id="state">
+    <p class="mstate-t">Loading the offline map...</p>
+  </div>
+  <div class="mctl" aria-label="Zoom">
+    <button class="cbtn" id="zIn" type="button" aria-label="Zoom in">+</button>
+    <button class="cbtn" id="zOut" type="button" aria-label="Zoom out">&minus;</button>
+    <button class="cbtn me" id="meBtn" type="button" aria-label="Center on me"><span class="medot"></span></button>
+  </div>
+  <div class="mnorth" aria-hidden="true"><span>N</span></div>
+  <div class="mline" id="lineBar" hidden>
+    <span id="lineText"></span>
+    <button type="button" id="lineClear">Clear line</button>
+  </div>
+  <div class="mattr" id="attr">Map data from OpenStreetMap contributors, ODbL</div>
+</main>
+
+<nav class="mtools" aria-label="Map tools">
+  <button type="button" data-panel="near" class="tbtn">Nearest</button>
+  <button type="button" data-panel="me" class="tbtn">Where am I</button>
+  <button type="button" data-panel="pins" class="tbtn">Pins</button>
+  <button type="button" data-panel="layers" class="tbtn">Layers</button>
+</nav>
+
+<section class="sheet" id="sheet" role="dialog" aria-modal="false" aria-labelledby="sheetTitle" hidden>
+  <div class="sheet-head">
+    <h2 id="sheetTitle">Info</h2>
+    <button type="button" class="sheet-x" id="sheetX" aria-label="Close">&times;</button>
+  </div>
+  <div class="sheet-body" id="sheetBody"></div>
+</section>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="maplogic.js"></script>
+<script src="map.js"></script>
+</body>
+</html>
