@@ -752,3 +752,18 @@ test('page contract: base href first, noindex, relative assets, no em dash, no n
   assert.ok(css.includes('/fonts/marcellus.woff2') && css.includes('/fonts/jost-400.woff2') && css.includes('/fonts/jost-500.woff2'));
   assert.ok(css.includes('prefers-reduced-motion'));
 });
+
+test('log lines for the human seat read in the first person', () => {
+  const L = require('../private/starship-catan/logic.js');
+  assert.strictEqual(L.youGrammar("You's ship threads an asteroid field."), 'Your ship threads an asteroid field.');
+  assert.strictEqual(L.youGrammar('You launches a new ship from the mothership.'), 'You launch a new ship from the mothership.');
+  assert.strictEqual(L.youGrammar('You is now the Admiral (+2 VP).'), 'You are now the Admiral (+2 VP).');
+  assert.strictEqual(L.youGrammar('You reaches 10 VP and wins the game!'), 'You reach 10 VP and win the game!');
+  assert.strictEqual(L.youGrammar('Setup done. You goes first.'), 'Setup done. You go first.');
+  assert.strictEqual(L.youGrammar('Nova steals a card from You.'), 'Nova steals a card from you.');
+  // a whole computer-driven game never logs "You <verb>s"
+  const s = L.newGame({ players: 3, seed: 77 });
+  s.players[0].ai = true;
+  for (let n = 0; n < 20000 && s.phase !== 'gameover'; n++) L.aiStep(s);
+  assert.ok(!s.log.some((m) => /\bYou (\w+[^s]s|is|has)\b/.test(m) && !/You (pass|toss)\b/.test(m)), s.log.filter((m) => /You \w+s\b/.test(m)).join(' | '));
+});

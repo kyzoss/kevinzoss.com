@@ -174,7 +174,10 @@
 
   function logMsg(s, msg) {
     // first person grammar for the human player named "You"
-    msg = msg.replace(/^You (\w+)/, (m, w) => (w !== 'must' && /s$/.test(w) ? 'You ' + w.replace(/(ch|sh|ss|x)es$/, '$1').replace(/s$/, '') : m));
+    const verb = (w) => (w !== 'must' && w !== 'is' && /s$/.test(w) ? w.replace(/(ch|sh|ss|x)es$/, '$1').replace(/s$/, '') : w);
+    msg = msg.replace(/(^|\. |; )You (\w+)/g, (m, pre, w) => pre + 'You ' + verb(w));
+    if (/^You /.test(msg)) msg = msg.replace(/ and (takes|collects) /, (m, w) => ' and ' + verb(w) + ' ');
+    msg = msg.replace(/ (from|to) You\b/g, ' $1 you');
     s.log.push(msg);
     if (s.log.length > 400) s.log.splice(0, s.log.length - 400);
   }

@@ -270,7 +270,8 @@
     c += '<span class="chip">Hand <b>' + st.round + "</b></span>";
     c += '<span class="chip">To <b>' + st.target + "</b></span>";
     $("chips").innerHTML = c;
-    var y = '<div class="cnt" aria-label="Boneyard: ' + st.boneyard.length + ' tiles">Boneyard<b>' + st.boneyard.length + "</b></div>";
+    var yl = st.mode === "block" ? "Out of play" : "Boneyard";
+    var y = '<div class="cnt" aria-label="' + yl + ": " + st.boneyard.length + ' tiles">' + yl + "<b>" + st.boneyard.length + "</b></div>";
     y += '<div class="pile" aria-hidden="true">';
     for (var i = 0; i < Math.min(3, st.boneyard.length); i++) y += '<span style="transform:translate(' + i * 2 + "px," + -i * 2 + 'px)"></span>';
     y += "</div>";
@@ -298,7 +299,7 @@
         h += '<div class="msg">No play. <span class="dim">Draw from the boneyard until you can.</span></div>';
         h += '<div class="btns"><button class="btn primary" type="button" data-act="draw">Draw a tile</button></div>';
       } else {
-        h += '<div class="msg">No play and the boneyard is closed.</div>';
+        h += '<div class="msg">' + (st.mode === "block" ? "No play. In Block you pass." : "No play and the boneyard is closed.") + "</div>";
         h += '<div class="btns"><button class="btn primary" type="button" data-act="pass">Pass</button></div>';
       }
     } else if (st.phase === "play") {
@@ -393,7 +394,7 @@
   function showMenu(kind) {
     var inGame = st && st.phase !== "gameover";
     var h = '<h2 id="modal-title">' + (kind === "start" ? "New game" : "Menu") + "</h2>";
-    h += '<div class="opt"><div class="lbl">Mode<small>' + (opts.mode === "fives" ? "Score when the ends make a multiple of five" : "Go out first; no scoring during the hand") + "</small></div>" + seg("mode", [["fives", "All Fives"], ["block", "Block"]], opts.mode) + "</div>";
+    h += '<div class="opt"><div class="lbl">Mode<small>' + (opts.mode === "fives" ? "Score when the ends make a multiple of five" : "Go out first; no drawing, no scoring during the hand") + "</small></div>" + seg("mode", [["fives", "All Fives"], ["block", "Block"]], opts.mode) + "</div>";
     h += '<div class="opt"><div class="lbl">Players<small>' + (opts.players === 2 ? "7 tiles each" : "5 tiles each") + "</small></div>" + seg("players", [[2, "2"], [3, "3"], [4, "4"]], opts.players) + "</div>";
     h += '<div class="opt"><div class="lbl">Seats<small>' + (opts.seats === "ai" ? "You against " + (opts.players - 1) + " computer " + (opts.players - 1 === 1 ? "player" : "players") : "Everyone shares this phone") + "</small></div>" + seg("seats", [["ai", "Computer"], ["pass", "Pass and play"]], opts.seats) + "</div>";
     h += '<div class="opt"><div class="lbl">Target<small>Game ends after the hand in which someone reaches it</small></div>' + seg("target", [[100, "100"], [150, "150"], [250, "250"]], opts.target) + "</div>";
@@ -411,10 +412,11 @@
     "<li>First to the target (150 by default) after a hand wins.</li></ul>" +
     "<h3>Block</h3><ul>" +
     "<li>No spinner and no scoring during the hand. The line has two ends only.</li>" +
+    "<li>No drawing: the boneyard stays out of play. If you cannot play, you pass.</li>" +
     "<li>Whoever goes out, or holds the fewest pips when the hand is blocked, scores the exact pips left in the other hands. First to 100 wins.</li></ul>" +
     "<h3>Turns</h3><ul>" +
     "<li>Round one opens with the highest double held (any tile may be led). After that the winner of the last hand leads.</li>" +
-    "<li>If you cannot play, draw from the boneyard until you can. The last two tiles stay in the boneyard; once it is down to two you pass instead.</li>" +
+    "<li>All Fives: if you cannot play, draw from the boneyard until you can. The last two tiles stay in the boneyard; once it is down to two you pass instead. Block: pass.</li>" +
     "<li>Tap a lifted tile, then a glowing end. When only one end fits, the tile plays straight away. Passes are public: the computer remembers which suits you could not play.</li>" +
     "<li>Pass and play hides each hand behind a hand off screen between turns.</li></ul>" +
     '<div class="row"><button class="btn primary" type="button" data-act="close">Close</button></div>';
@@ -501,6 +503,8 @@
   } else {
     showMenu("start");
   }
+  // the query only seeds this first deal: drop it so a reload resumes the saved game
+  if (location.search) { try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) { /* */ } }
 
   window.__dominoes = {
     L: L, get st() { return st; }, set st(v) { st = v; render(); }, opts: opts, ui: ui,

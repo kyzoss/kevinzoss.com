@@ -966,6 +966,8 @@
     menuOpp = opp;
     resize();
     startNew(opp, seed);
+    // drop ?seed so a reload resumes this game instead of starting it over
+    if (sp !== null) { try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* */ } }
   }
   window.addEventListener('load', boot);
   window.__starship = { get state() { return G; }, ui, act, startNew, render, project: (x, y) => { const r = cv.getBoundingClientRect(); return { x: r.left + sx(x), y: r.top + sy(y) }; } };

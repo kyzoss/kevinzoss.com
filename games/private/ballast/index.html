@@ -15,10 +15,13 @@
   @font-face { font-family: 'Jost'; src: url('/fonts/jost-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
   html, body { margin: 0; height: 100%; background: #F3EDE3; overflow: hidden; overscroll-behavior: none; }
   canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .back { position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); min-height: 44px; min-width: 44px; padding: 0 12px; display: inline-flex; align-items: center; font: 500 14px 'Jost', system-ui, sans-serif; color: #2F4B35; text-decoration: none; background: rgba(251,248,242,.85); border: 1px solid rgba(74,56,36,.16); border-radius: 10px; box-sizing: border-box; }
+  .back[hidden] { display: none; }
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="Ballast game"></canvas>
+<a class="back" href="/play/">&lsaquo; Games</a>
 <script src="game.js"></script>
 </body>
 </html>

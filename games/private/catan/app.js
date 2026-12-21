@@ -333,7 +333,8 @@
   // ------------------------------------------------------------ HUD
   function playersHtml() {
     return G.players.map((pl, i) => {
-      const pub = C.publicVP(G, i), hid = i === 0 ? C.hiddenVp(pl) : 0;
+      const over = G.phase === 'gameover';
+      const pub = over ? C.totalVP(G, i) : C.publicVP(G, i), hid = i === 0 && !over ? C.hiddenVp(pl) : 0;
       const badges = (G.longest.owner === i ? '<span class="badge">LONGEST ROAD</span>' : '') + (G.army.owner === i ? '<span class="badge">ARMY</span>' : '');
       return '<div class="pcard' + (G.current === i && G.phase !== 'gameover' ? ' active' : '') + '" style="--pc:' + PCOL[i] + '">' +
         '<div class="nm"><span class="pn" aria-hidden="true">' + (i + 1) + '</span>' + esc(pl.name) + '</div>' +
@@ -762,6 +763,8 @@
     const q = new URLSearchParams(location.search);
     if (q.has('seed') && /^\d+$/.test(q.get('seed'))) {
       startNew(q.get('players') === '3' ? 3 : 4, (+q.get('seed')) >>> 0);
+      // drop the query so a reload resumes this game instead of restarting it
+      try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* */ }
       return;
     }
     // blank board behind the start dialog

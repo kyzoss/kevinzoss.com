@@ -236,7 +236,21 @@
   function pay(p, cost) { Object.keys(cost).forEach((r) => { p.res[r] -= cost[r]; }); }
   function gain(p, cost) { Object.keys(cost).forEach((r) => { p.res[r] += cost[r]; }); }
   function costSum(c) { return Object.keys(c).reduce((a, r) => a + c[r], 0); }
-  function log(s, m) { s.log.push(m); if (s.log.length > 220) s.log.splice(0, s.log.length - 200); }
+  // first person grammar for the human seat, which is named "You"
+  function verbFor(w) {
+    if (w === 'is') return 'are';
+    if (w === 'has') return 'have';
+    if (!/s$/.test(w) || /ss$/.test(w)) return w;
+    if (/(ch|sh|x|ss|o)es$/.test(w)) return w.slice(0, -2);
+    return w.slice(0, -1);
+  }
+  function youGrammar(m) {
+    m = m.replace(/(^|\. |; |! )You's /g, '$1Your ');
+    m = m.replace(/(^|\. |; |! )You (\w+)/g, (x, pre, w) => pre + 'You ' + verbFor(w));
+    if (/^You /.test(m)) m = m.replace(/ and (earns|collects|takes|wins) /, (x, w) => ' and ' + verbFor(w) + ' ');
+    return m.replace(/ (from|with|to) You\b/g, ' $1 you');
+  }
+  function log(s, m) { s.log.push(youGrammar(m)); if (s.log.length > 220) s.log.splice(0, s.log.length - 200); }
   function pname(s, i) { return s.players[i].name; }
   function secName(s, i) {
     const x = s.sectors[i];
@@ -1061,6 +1075,6 @@
     newGame, apply, aiNextAction, aiStep, aiAcceptsOffer, rnd, rint, tieRng,
     vp, vpBreakdown, fleetPower, routes, counts, cardCount, canAfford, rateFor, speedOf, limitOf, stepCost,
     reach, pathTo, distMap, siteFree, touchesPlanet, sitesFor, postSpecs, upgradeSites, builderShips, missionCost, missionAvailable,
-    researchCost, victimsAt, pirateSectors, pipsOf, findShip, secName, vis, sectorDist, isProducer, updateTitles, ownSites, costSum,
+    youGrammar, researchCost, victimsAt, pirateSectors, pipsOf, findShip, secName, vis, sectorDist, isProducer, updateTitles, ownSites, costSum,
   };
 });

@@ -47,7 +47,7 @@ function playAll(seedBase, mode, players) {
     } else {
       assert.equal(a.type, "pass");
       assert.equal(L.legalMoves(st).length, 0, "AI passed while it could play");
-      assert.ok(st.boneyard.length <= 2, "AI passed while it could still draw");
+      assert.ok(st.mode === "block" || st.boneyard.length <= 2, "AI passed while it could still draw");
       assert.ok(L.pass(st)); passes++;
     }
     assert.notEqual(before, undefined);
@@ -459,4 +459,25 @@ test("page contract: base href, noindex, relative assets, no em dash, no externa
   assert.ok(app.includes("kz.dominoes.save.v1"));
   assert.ok(app.includes("prefers-reduced-motion") || css.includes("prefers-reduced-motion"));
   assert.ok(app.includes("window.__dominoes"));
+});
+
+test("block mode is the no draw game: no drawing even with a full boneyard, pass instead, and the hand blocks", () => {
+  const st = setup({
+    mode: "block", hands: [[T(0, 0), T(1, 1)], [T(6, 6)]], plays: [[T(5, 4), "S"]],
+    boneyard: [T(2, 2), T(3, 3), T(2, 5), T(6, 3), T(4, 4)], turn: 0
+  });
+  assert.equal(L.legalMoves(st).length, 0);
+  assert.equal(L.canDraw(st), false, "Block never draws");
+  assert.equal(L.draw(st), false);
+  assert.ok(L.canPass(st), "Block passes when stuck");
+  assert.ok(L.isBlocked(st), "nobody can play and nobody may draw");
+  assert.deepEqual(L.aiMove(st), { type: "pass" });
+  assert.ok(L.pass(st));
+  assert.ok(L.pass(st));
+  assert.equal(st.phase, "roundover");
+  assert.equal(st.boneyard.length, 5, "the boneyard stays out of play");
+  // All Fives still draws in the same spot
+  const f = setup({ mode: "fives", hands: [[T(0, 0), T(1, 1)], [T(6, 6)]], plays: [[T(5, 4), "S"]], boneyard: [T(2, 2), T(3, 3), T(2, 5)], turn: 0 });
+  assert.ok(L.canDraw(f));
+  assert.equal(L.canPass(f), false);
 });

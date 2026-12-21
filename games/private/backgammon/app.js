@@ -340,7 +340,7 @@
     [0, 1].forEach(function (p) {
       h += '<div class="pl p' + p + (s.turn === p && s.phase !== "over" && s.phase !== "opening" ? " turn" : "") + '">' +
         '<div class="nm"><i></i>' + nameOf(p) + "</div>" +
-        '<div class="st">Pips ' + pipsOf(p) + " | Off " + s.off[p] + (s.bar[p] ? " | Bar " + s.bar[p] : "") + "</div></div>";
+        '<div class="st">Pips&nbsp;' + pipsOf(p) + " | Off&nbsp;" + s.off[p] + (s.bar[p] ? " | Bar&nbsp;" + s.bar[p] : "") + "</div></div>";
       if (p === 0) {
         var mid = "";
         if (s.cube.on) mid += '<span class="cube" title="Doubling cube">' + (s.cube.value === 1 && s.cube.owner === null ? 64 : s.cube.value) + '</span><span class="cown">' + (s.cube.owner === null ? "centre" : nameOf(s.cube.owner)) + "</span>";

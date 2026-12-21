@@ -576,3 +576,21 @@ test('AI trade responses', () => {
   assert.strictEqual(C.aiRespondTrade(s, 1, { from: 0, give: { wool: 1 }, get: { lumber: 1 } }).accept, false, 'AI lacks lumber');
   assert.strictEqual(C.aiRespondTrade(s, 1, { from: 0, give: { grain: 1 }, get: { brick: 3 } }).accept, false, 'lopsided');
 });
+
+test('log grammar for the human player mid sentence and after "and"', () => {
+  const s = blank(4, 9);
+  s.players[0].dev.plenty = 1;
+  run(s, { t: 'play_plenty', a: 'ore', b: 'grain' });
+  assert.strictEqual(s.log[s.log.length - 1], 'You play Year of Plenty and take Ore and Grain.');
+  s.devPlayed = false; s.players[0].dev.monopoly = 1; s.players[1].res.wool = 2;
+  run(s, { t: 'play_monopoly', res: 'wool' });
+  assert.strictEqual(s.log[s.log.length - 1], 'You play Monopoly on Wool and collect 2.');
+  // full setup ends with "You roll first."
+  const g = C.newGame({ seed: 5 });
+  while (g.phase === 'setup') {
+    g.players[0].ai = true;
+    run(g, C.aiNextAction(g));
+  }
+  assert.ok(g.log.includes('Setup done. You roll first.'));
+  assert.ok(!g.log.some((m) => /You (rolls|gets|plays|takes)\b/.test(m)));
+});

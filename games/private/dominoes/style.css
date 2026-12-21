@@ -181,6 +181,11 @@ button { font: inherit; color: inherit; }
   .pl .pts { font-size: 22px; }
   .table { height: clamp(190px, 34vh, 380px); }
 }
+@media (min-width: 900px) and (max-height: 900px) {
+  /* laptop screens: keep the hand above the fold */
+  .table { height: clamp(260px, 38vh, 420px); }
+  .ht { max-width: 58px; }
+}
 @media (max-height: 700px) {
   .table { height: clamp(180px, 30vh, 300px); }
 }

@@ -45,7 +45,7 @@
     const s = {
       rng: mulberry32(SEED), t: 0, angle: 0, vel: 0,
       blocks: [], debris: [], lost: 0, placed: 0, spawned: 0,
-      over: false, started: false, aimX: 0, targetX: 0, idle: 0, flash: 0,
+      over: false, started: false, aimX: 0, targetX: 0, idle: 0, flash: 0, queued: false,
       cur: null, next: 0,
     };
     s.next = weight(s);
@@ -95,11 +95,14 @@
 
     const c = s.cur;
     if (c) {
+      if (c.fall < 0 && s.queued && s.aimX === s.targetX) { // a drop waits until the balloon reaches the aim
+        s.queued = false; c.x = s.aimX; c.fall = 0; s.idle = 0;
+      }
       if (c.fall < 0) {
         c.x = s.aimX;
         s.idle += DT;
         if (s.idle >= AUTO_T) { // a slow drop lands on a random edge
-          s.idle = 0;
+          s.idle = 0; s.queued = false;
           s.aimX = s.targetX = (s.rng() < 0.5 ? -1 : 1) * 0.9;
           c.x = s.aimX;
           c.fall = 0;
@@ -159,7 +162,9 @@
   function drop(s) {
     if (!s.started) { s.started = true; return; }
     if (s.over) return;
-    if (s.cur && s.cur.fall < 0) { s.cur.fall = 0; s.cur.x = s.aimX; s.idle = 0; }
+    // The drop is queued and happens once the balloon has glided to the aim, so a tap
+    // on a phone drops the block where the finger was, not where the balloon happened to be.
+    if (s.cur && s.cur.fall < 0) s.queued = true;
   }
 
   // ------------------------------------------------------------------- storage
@@ -310,7 +315,7 @@
       if (!s.started) {
         text("BALLAST", W / 2, H * 0.38, big, GREEN, "center", DISPLAY);
         text("The platform has a centre of mass.", W / 2, H * 0.38 + big * 0.7, 16, MUTED, "center");
-        text("Move to aim, tap to drop. Past 15° the rim slides.", W / 2, H * 0.38 + big * 0.7 + 26, 14, MUTED, "center");
+        text("Tap where it should drop. Past 15° the rim slides.", W / 2, H * 0.38 + big * 0.7 + 26, 14, MUTED, "center");
         text("TAP TO START", W / 2, H * 0.38 + big * 0.7 + 78, 15, GREEN, "center", BODY, "600");
       } else {
         text("IT TIPPED", W / 2, H * 0.38, big, CLAY, "center", DISPLAY);
@@ -325,15 +330,33 @@
   let s = newSim();
   const best = () => Math.max(readBest(), s.over ? s.placed : 0);
 
-  function restart() { s = newSim(); s.started = true; }
-  function press() { if (s.over) restart(); else drop(s); }
+  function restart() { s = newSim(); s.started = true; overAt = 0; }
+  // After a tip, ignore taps for a moment so a drop tap does not skip the result screen.
+  let overAt = 0;
+  function press() {
+    if (s.over) { if (overAt && performance.now() - overAt > 700) restart(); }
+    else drop(s);
+  }
 
   function aimFromPointer(e) {
     const P = Math.min(W * 0.4, 260);
     setAim(s, (e.clientX - W / 2) / P);
   }
-  cv.addEventListener("pointermove", (e) => { if (!s.over) aimFromPointer(e); });
-  cv.addEventListener("pointerdown", (e) => { aimFromPointer(e); press(); });
+  // Mouse: hover aims, click drops. Touch and pen: press and slide to aim, lift to drop.
+  let touching = false;
+  cv.addEventListener("pointermove", (e) => { if (!s.over && (e.pointerType === "mouse" || touching)) aimFromPointer(e); });
+  cv.addEventListener("pointerdown", (e) => {
+    if (!s.over) aimFromPointer(e);
+    if (e.pointerType === "mouse") press();
+    else { touching = true; try { cv.setPointerCapture(e.pointerId); } catch (err) { /* */ } }
+  });
+  cv.addEventListener("pointerup", (e) => {
+    if (e.pointerType === "mouse" || !touching) return;
+    touching = false;
+    if (!s.over) aimFromPointer(e);
+    press();
+  });
+  cv.addEventListener("pointercancel", () => { touching = false; });
   addEventListener("keydown", (e) => {
     if (e.code === "Space" || e.code === "Enter") { e.preventDefault(); press(); }
     else if (e.code === "ArrowLeft") setAim(s, s.targetX - 0.25);
@@ -345,6 +368,8 @@
   window.__ballast = { get state() { return s; }, setAim: (x) => setAim(s, x), drop: () => drop(s), step: () => step(s), restart };
 
   if (CAPTURE) {
+    const back = document.querySelector(".back");
+    if (back) back.hidden = true; // keep trailer frames clean
     // A scripted player that uses the same setAim and drop a human does.
     let botRng = mulberry32(7);
     // Sloppier as the run goes on, so the demo reaches the tip.
@@ -371,6 +396,7 @@
       if (last === null) last = ts;
       acc += Math.min(0.1, (ts - last) / 1000); last = ts;
       while (acc >= DT) { step(s); acc -= DT; }
+      if (s.over && !overAt) overAt = performance.now();
       draw(s, best());
       requestAnimationFrame(frame);
     };

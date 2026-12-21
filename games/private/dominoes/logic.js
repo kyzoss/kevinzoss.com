@@ -203,8 +203,11 @@
     if (st.phase !== "play" || seat !== st.turn) return [];
     return movesFor(st.hands[seat], st.board, st.mode);
   }
-  function canDraw(st) { return st.phase === "play" && st.boneyard.length > 2 && legalMoves(st).length === 0; }
-  function canPass(st) { return st.phase === "play" && st.boneyard.length <= 2 && legalMoves(st).length === 0; }
+  // Block is the no draw game: a player who cannot play passes and the boneyard stays out of play.
+  // All Fives draws until playable, leaving the last two tiles in the boneyard.
+  function yardOpen(st) { return st.mode !== "block" && st.boneyard.length > 2; }
+  function canDraw(st) { return st.phase === "play" && yardOpen(st) && legalMoves(st).length === 0; }
+  function canPass(st) { return st.phase === "play" && !yardOpen(st) && legalMoves(st).length === 0; }
 
   function findLegal(st, move) {
     var ms = legalMoves(st);
@@ -260,7 +263,7 @@
   }
 
   function isBlocked(st) {
-    if (st.boneyard.length > 2) return false;
+    if (yardOpen(st)) return false;
     for (var i = 0; i < st.n; i++) if (movesFor(st.hands[i], st.board, st.mode).length) return false;
     return true;
   }
@@ -355,7 +358,7 @@
   // Decide for the seat whose turn it is. Returns {type:"play", move} | {type:"draw"} | {type:"pass"}.
   function aiChoose(v) {
     var ms = movesFor(v.hand, v.board, v.mode);
-    if (!ms.length) return v.boneyard > 2 ? { type: "draw" } : { type: "pass" };
+    if (!ms.length) return v.mode !== "block" && v.boneyard > 2 ? { type: "draw" } : { type: "pass" };
     var best = null, bestS = -Infinity;
     for (var i = 0; i < ms.length; i++) {
       var s = evalMove(v, ms[i]);
