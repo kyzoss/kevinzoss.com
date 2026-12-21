@@ -29,8 +29,9 @@
   function buildIndex(C) {
     var idx = [];
     var secTitle = {};
-    (C.SECTIONS || []).forEach(function (s) { secTitle[s.id] = s.title; });
-    (C.SECTIONS || []).forEach(function (s) {
+    var allSecs = (C.SECTIONS || []).concat(C.EXTRAS || []);
+    allSecs.forEach(function (s) { secTitle[s.id] = s.title; });
+    allSecs.forEach(function (s) {
       idx.push({ route: s.id, title: s.title, section: s.title, kw: s.kw || [], text: flatten([s.short, s.intro]).join(" ") });
       (s.articles || []).forEach(function (a) {
         idx.push({ route: s.id + "/" + a.id, title: a.title, section: s.title, kw: a.kw || [], text: flatten(a.blocks).join(" ") });
@@ -308,11 +309,22 @@
     out.push(line);
     return out.join("\r\n");
   }
+  function icsHead() { return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Ready//Family preparedness//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"]; }
+  function icsStamp(now) { return ymd(now) + "T" + ("0" + now.getUTCHours()).slice(-2) + ("0" + now.getUTCMinutes()).slice(-2) + "00Z"; }
+  function icsEvent(lines, uid, stamp, start, rule, title, desc) {
+    var end = new Date(start.getTime() + 86400000);
+    lines.push("BEGIN:VEVENT", "UID:" + uid + "@ready.local", "DTSTAMP:" + stamp,
+      "DTSTART;VALUE=DATE:" + ymd(start), "DTEND;VALUE=DATE:" + ymd(end), "RRULE:" + rule,
+      "SUMMARY:" + icsEscape(title), "DESCRIPTION:" + icsEscape(desc),
+      "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + icsEscape(title), "TRIGGER:PT9H", "END:VALARM",
+      "END:VEVENT");
+  }
+  function icsDone(lines) { lines.push("END:VCALENDAR"); return lines.map(fold).join("\r\n") + "\r\n"; }
   function makeIcs(now) {
     now = now instanceof Date ? now : new Date(now);
     var today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-    var stamp = ymd(now) + "T" + ("0" + now.getUTCHours()).slice(-2) + ("0" + now.getUTCMinutes()).slice(-2) + "00Z";
-    var lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Ready//Family preparedness//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"];
+    var stamp = icsStamp(now);
+    var lines = icsHead();
     REMINDERS.forEach(function (r) {
       var start;
       if (r.nth) {
@@ -321,15 +333,20 @@
       } else {
         start = new Date(today.getTime() + 86400000 * (r.id === "alarms" ? 1 : r.id === "water" ? 182 : 365));
       }
-      var end = new Date(start.getTime() + 86400000);
-      lines.push("BEGIN:VEVENT", "UID:ready-" + r.id + "-" + ymd(today) + "@ready.local", "DTSTAMP:" + stamp,
-        "DTSTART;VALUE=DATE:" + ymd(start), "DTEND;VALUE=DATE:" + ymd(end), "RRULE:" + r.rule,
-        "SUMMARY:" + icsEscape(r.title), "DESCRIPTION:" + icsEscape(r.desc),
-        "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + icsEscape(r.title), "TRIGGER:PT9H", "END:VALARM",
-        "END:VEVENT");
+      icsEvent(lines, "ready-" + r.id + "-" + ymd(today), stamp, start, r.rule, r.title, r.desc);
     });
-    lines.push("END:VCALENDAR");
-    return lines.map(fold).join("\r\n") + "\r\n";
+    return icsDone(lines);
+  }
+  // A gentle quarterly drill reminder, first one about 3 months from today.
+  function makeDrillIcs(now, drillTitles) {
+    now = now instanceof Date ? now : new Date(now);
+    var today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    var start = new Date(today.getTime() + 86400000 * 91);
+    var lines = icsHead();
+    var list = (drillTitles || []).filter(Boolean).join(", ");
+    icsEvent(lines, "ready-drills-" + ymd(today), icsStamp(now), start, "FREQ=MONTHLY;INTERVAL=3", "Ready: family drill",
+      "Time for a 15 minute family drill. Open Ready > Family drills" + (list ? ". Ideas: " + list : "") + ". Then try the quiz together.");
+    return icsDone(lines);
   }
 
   // ------------------------------------------------------------ plan
@@ -406,6 +423,248 @@
     return { ok: true, plan: validatePlan(o.plan), checks: cleanChecks(o.checks) };
   }
 
+  // ------------------------------------------------------------ extras: shared
+  function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
+  function pad2(n) { return n < 10 ? "0" + n : String(n); }
+  // Local clock time like "2:14 pm" for a timestamp (ms).
+  function fmtTime(ms) {
+    var d = new Date(ms); if (!isFinite(d.getTime())) return "";
+    var h = d.getHours(), m = d.getMinutes();
+    return ((h % 12) || 12) + ":" + pad2(m) + " " + (h < 12 ? "am" : "pm");
+  }
+  // Local calendar day "YYYY-MM-DD" for a timestamp (ms).
+  function dayKey(ms) { var d = new Date(ms); return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
+  function joinNames(names) {
+    names = (names || []).filter(Boolean);
+    if (names.length < 2) return names.join("");
+    return names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+  }
+
+  // ------------------------------------------------------------ I'm OK messages
+  function cleanPhone(n) {
+    var s = String(n == null ? "" : n).trim(), d = s.replace(/[^0-9]/g, "");
+    return d ? (s.charAt(0) === "+" ? "+" : "") + d : "";
+  }
+  // iOS wants sms:NUMBERS&body=..., Android sms:NUMBERS?body=... Several
+  // recipients are joined with commas. Duplicates and blanks are dropped.
+  function smsLink(numbers, body, ios) {
+    var nums = [];
+    (numbers || []).forEach(function (n) { var c = cleanPhone(n); if (c && nums.indexOf(c) < 0) nums.push(c); });
+    return "sms:" + nums.join(",") + (ios ? "&" : "?") + "body=" + encodeURIComponent(String(body || ""));
+  }
+  // Everyone in the plan with a phone number: the out-of-area contact first.
+  function planRecipients(plan) {
+    var out = [];
+    if (plan && plan.outPhone && cleanPhone(plan.outPhone)) out.push({ name: plan.outName || "Out-of-area contact", phone: plan.outPhone, out: true });
+    ((plan && plan.members) || []).forEach(function (m, i) { if (m && cleanPhone(m.phone)) out.push({ name: m.name || "Person " + (i + 1), phone: m.phone, out: false }); });
+    return out;
+  }
+  var MEET = { meet1: ["meetHome", "our meeting place near the house"], meet2: ["meetHood", "our neighborhood meeting place"], meet3: ["meetOut", "our meeting place out of the area"] };
+  var NEEDS = { injured: "someone is injured", trapped: "someone is trapped", water: "we have no water", medicine: "we need medicine", fire: "there is a fire", gas: "we smell gas" };
+  // kind: home | meet1 | meet2 | meet3 | help | leaving.
+  // o: { who: [names], place, time, needs: [keys], gps: {lat, lon} }
+  function okMessage(kind, plan, o) {
+    plan = plan || {}; o = o || {};
+    var who = o.who || (plan.members || []).map(function (m) { return m && m.name; }).filter(Boolean);
+    var names = joinNames(who);
+    var pre = names ? names + ": " : "";
+    var msg;
+    if (kind === "help") {
+      var needs = (o.needs || []).map(function (k) { return NEEDS[k]; }).filter(Boolean);
+      msg = pre + "WE NEED HELP" + (needs.length ? ": " + joinNames(needs) : "") + "." + (plan.address ? " We are at " + plan.address + "." : "");
+    } else if (MEET[kind]) {
+      var mp = String(plan[MEET[kind][0]] || "").trim();
+      var n = kind.slice(-1);
+      msg = pre + "We are OK. Going to meeting place " + n + ": " + (mp || MEET[kind][1]) + ".";
+    } else if (kind === "leaving") {
+      var place = String(o.place || "").trim() || String(plan.meetOut || "").trim() || "a safe place";
+      msg = pre + "We are OK. Leaving for " + place + " at " + (String(o.time || "").trim() || "now") + ".";
+    } else {
+      msg = pre + "We are OK at home." + (plan.address ? " (" + plan.address + ")" : "");
+    }
+    if (o.gps && isFinite(o.gps.lat) && isFinite(o.gps.lon)) msg += " GPS: " + Number(o.gps.lat).toFixed(5) + ", " + Number(o.gps.lon).toFixed(5) + ".";
+    if (kind !== "help") msg += " Text, do not call.";
+    return msg;
+  }
+
+  // ------------------------------------------------------------ roll call
+  var ROLL = ["safe", "injured", "missing", "unknown"];
+  function rollPart(list) {
+    var c = { safe: 0, injured: 0, missing: 0, unknown: 0 };
+    list.forEach(function (p) { c[ROLL.indexOf(p.status) >= 0 ? p.status : "unknown"]++; });
+    var parts = [c.safe + " of " + list.length + " safe"];
+    ["injured", "missing", "unknown"].forEach(function (k) { if (c[k]) parts.push(c[k] + " " + k); });
+    return { counts: c, text: parts.join(", ") };
+  }
+  // list: [{ name, pet, status, t }]. "3 of 4 safe, 1 unknown, last update 2:14 pm"
+  function rollcallSummary(list) {
+    list = (list || []).filter(Boolean);
+    if (!list.length) return "No one listed yet. Add people in Our plan or below.";
+    var people = list.filter(function (p) { return !p.pet; }), pets = list.filter(function (p) { return p.pet; });
+    var last = 0; list.forEach(function (p) { if (num(p.t) > last) last = num(p.t); });
+    var txt = people.length ? rollPart(people).text : "No people listed";
+    txt += ", " + (last ? "last update " + fmtTime(last) : "no updates yet");
+    if (pets.length) txt += ". Pets: " + rollPart(pets).text;
+    return txt;
+  }
+
+  // ------------------------------------------------------------ water and food
+  // Planning figures shared with supplies(): 1 gallon per person per day, a
+  // quarter gallon for a cat or small dog, three quarters for a large dog;
+  // about 2,000 kcal per adult and 1,600 per child a day.
+  function dailyNeed(h) {
+    var adults = clampInt(h && h.adults, 0, 30), kids = clampInt(h && h.kids, 0, 30);
+    var small = clampInt(h && h.smallPets, 0, 30), large = clampInt(h && h.largePets, 0, 30);
+    return { people: adults + kids, water: adults + kids + small * 0.25 + large * 0.75, kcal: adults * 2000 + kids * 1600 };
+  }
+  function floor1(x) { return Math.floor(x * 10 + 1e-9) / 10; }
+  // inv: { water: [{ gal }], food: [{ servings, kcal, pet }] }, usage: [{ date, gal, kcal }].
+  // The forecast uses the larger of the planned need and the logged rate
+  // (never plan on rationing water).
+  function supplyForecast(inv, h, usage) {
+    inv = inv || {}; usage = (usage || []).filter(Boolean);
+    var stored = 0, kcal = 0;
+    (inv.water || []).forEach(function (w) { stored += Math.max(0, num(w && w.gal)); });
+    (inv.food || []).forEach(function (f) { if (f && !f.pet) kcal += Math.max(0, num(f.servings)) * Math.max(0, num(f.kcal)); });
+    var usedW = 0, usedK = 0, days = {};
+    usage.forEach(function (u) { usedW += Math.max(0, num(u.gal)); usedK += Math.max(0, num(u.kcal)); if (u.date) days[u.date] = 1; });
+    var nDays = Object.keys(days).length;
+    var need = dailyNeed(h);
+    var obsW = nDays ? usedW / nDays : 0, obsK = nDays ? usedK / nDays : 0;
+    var rateW = Math.max(need.water, obsW), rateK = Math.max(need.kcal, obsK);
+    var leftW = Math.max(0, stored - usedW), leftK = Math.max(0, kcal - usedK);
+    return {
+      need: need, storedWater: round1(stored), storedKcal: Math.round(kcal), leftWater: round1(leftW), leftKcal: Math.round(leftK),
+      loggedDays: nDays, observedWater: round1(obsW), observedKcal: Math.round(obsK), waterRate: round1(rateW), kcalRate: Math.round(rateK),
+      waterDays: rateW > 0 ? floor1(leftW / rateW) : null, foodDays: rateK > 0 ? floor1(leftK / rateK) : null,
+    };
+  }
+  function forecastText(f) {
+    if (!f || f.waterDays == null) return "Add the people in your household to see how long supplies last.";
+    function d(x) { return (x === Math.floor(x) ? String(x) : x.toFixed(1)) + (x === 1 ? " day" : " days"); }
+    return "Water lasts " + d(f.waterDays) + ", food " + d(f.foodDays) + " at this rate.";
+  }
+  // "expired" | "soon" (within soonDays) | "ok" | "" for no or bad date.
+  function expiryStatus(iso, nowMs, soonDays) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+    if (!m) return "";
+    var t = new Date(+m[1], +m[2] - 1, +m[3]).getTime(), now = new Date(nowMs);
+    var today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    var days = Math.round((t - today) / 86400000);
+    return days < 0 ? "expired" : days <= (soonDays == null ? 60 : soonDays) ? "soon" : "ok";
+  }
+
+  // ------------------------------------------------------------ power
+  // Usable charges: bank capacity x about 0.65 (voltage conversion and heat
+  // losses) / phone battery capacity.
+  function powerBankCharges(bankMah, phoneMah, eff) {
+    var b = num(bankMah), p = num(phoneMah), e = eff == null ? 0.65 : num(eff);
+    if (!(b > 0) || !(p > 0)) return { ok: false, error: "Enter the power bank and phone battery sizes in mAh." };
+    if (b > 1e6 || p > 1e6) return { ok: false, error: "That number looks too big. Check the label (mAh)." };
+    var usable = b * e;
+    return { ok: true, usableMah: Math.round(usable), charges: floor1(usable / p), eff: e };
+  }
+  // Rough gasoline generator fuel use: an idle share that grows with the size
+  // of the generator plus a share for the load. Real use varies; the run time
+  // printed on the generator or in its manual is better.
+  function generatorRuntime(o) {
+    o = o || {};
+    var tank = num(o.tankGal), rated = num(o.ratedW), load = Math.max(0, num(o.loadW));
+    if (!(tank > 0)) return { ok: false, error: "Enter the fuel tank size in gallons." };
+    if (!(rated > 0)) return { ok: false, error: "Enter the generator's running watts (on its label)." };
+    var gph = 0.05 * rated / 1000 + 0.17 * load / 1000;
+    return { ok: true, galPerHour: Math.round(gph * 1000) / 1000, hours: floor1(tank / gph), loadPct: Math.round(load / rated * 100), overload: load > rated };
+  }
+  // items: [{ watts, start, qty }] -> running total and the worst start-up peak.
+  function applianceLoad(items) {
+    var run = 0, surge = 0;
+    (items || []).forEach(function (a) {
+      var q = clampInt(a && a.qty, 0, 50); if (!q) return;
+      run += num(a.watts) * q;
+      if (a.start) surge = Math.max(surge, num(a.start) - num(a.watts));
+    });
+    return { running: run, peak: run + surge };
+  }
+
+  // ------------------------------------------------------------ event log
+  // entries: [{ t, kind, strength, note }] -> [{ day, total, aftershocks }] newest day first.
+  function logCounts(entries) {
+    var by = {};
+    (entries || []).forEach(function (e) {
+      if (!e || !isFinite(e.t)) return;
+      var k = dayKey(e.t); by[k] = by[k] || { day: k, total: 0, aftershocks: 0 };
+      by[k].total++; if (e.kind === "aftershock") by[k].aftershocks++;
+    });
+    return Object.keys(by).sort().reverse().map(function (k) { return by[k]; });
+  }
+  var LOG_KINDS = { aftershock: "Aftershock", power: "Power out", powerback: "Power back", water: "Water off", gas: "Gas off", help: "Help arrived", road: "Road closed", note: "Note" };
+  function logText(entries) {
+    var list = (entries || []).filter(function (e) { return e && isFinite(e.t); }).slice().sort(function (a, b) { return a.t - b.t; });
+    return list.map(function (e) {
+      return dayKey(e.t) + " " + fmtTime(e.t) + "  " + (LOG_KINDS[e.kind] || "Note") + (e.strength ? " (" + e.strength + ")" : "") + (e.note ? ": " + e.note : "");
+    }).join("\n");
+  }
+
+  // ------------------------------------------------------------ neighbors
+  // group: "skills" | "tools" | "needs"
+  function neighborFilter(list, group, tag) {
+    return (list || []).filter(function (n) { return n && Array.isArray(n[group]) && n[group].indexOf(tag) >= 0; });
+  }
+  var CHECK_ORDER = { help: 0, "": 1, away: 2, checked: 3 };
+  // Neighbors with needs who are not yet OK: needs help first, then not yet
+  // checked, then not home, then checked; more needs first.
+  function checkFirst(list) {
+    return (list || []).filter(function (n) { return n && Array.isArray(n.needs) && n.needs.length && n.status !== "ok"; })
+      .sort(function (a, b) {
+        var sa = CHECK_ORDER[a.status || ""], sb = CHECK_ORDER[b.status || ""];
+        if (sa == null) sa = 1; if (sb == null) sb = 1;
+        return sa - sb || b.needs.length - a.needs.length || String(a.name || "").localeCompare(String(b.name || ""));
+      });
+  }
+
+  // ------------------------------------------------------------ quiz
+  function quizStars(score, total) {
+    if (!(total > 0)) return 0;
+    var p = score / total;
+    return p >= 0.9 ? 3 : p >= 0.7 ? 2 : p >= 0.4 ? 1 : 0;
+  }
+  // Indexes of up to n questions for a level, shuffled with rand() (0..1).
+  function pickQuiz(quiz, level, n, rand) {
+    rand = rand || Math.random;
+    var ids = [];
+    (quiz || []).forEach(function (q, i) { if (q.level === level) ids.push(i); });
+    for (var i = ids.length - 1; i > 0; i--) { var j = Math.floor(rand() * (i + 1)); var t = ids[i]; ids[i] = ids[j]; ids[j] = t; }
+    return ids.slice(0, n || ids.length);
+  }
+
+  // ------------------------------------------------------------ damage log
+  function fitSize(w, h, max) {
+    w = num(w); h = num(h); max = max || 1600;
+    if (!(w > 0) || !(h > 0)) return { w: 0, h: 0 };
+    var s = Math.min(1, max / Math.max(w, h));
+    return { w: Math.round(w * s), h: Math.round(h * s) };
+  }
+  function fmtMoney(n) {
+    n = Math.round(num(n));
+    return "$" + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+  function damageTotal(entries) { var t = 0; (entries || []).forEach(function (e) { if (e) t += Math.max(0, num(e.value)); }); return t; }
+  function cleanDamage(e) {
+    if (!e || typeof e !== "object") return null;
+    var photo = typeof e.photo === "string" && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(e.photo) && e.photo.length < 15e6 ? e.photo : "";
+    var thumb = typeof e.thumb === "string" && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(e.thumb) && e.thumb.length < 2e6 ? e.thumb : "";
+    return { id: str(e.id, 40) || String(num(e.ts)), ts: num(e.ts), room: str(e.room, 200), desc: str(e.desc, 4000), value: Math.max(0, num(e.value)), photo: photo, thumb: thumb };
+  }
+  function exportDamage(entries, now) {
+    return JSON.stringify({ app: "ready", kind: "damage-log", version: 1, exported: now ? new Date(now).toISOString() : "", entries: (entries || []).map(cleanDamage).filter(Boolean) });
+  }
+  function importDamage(text) {
+    var o;
+    try { o = JSON.parse(String(text)); } catch (e) { return { ok: false, error: "That file is not a Ready damage log (it is not valid JSON)." }; }
+    if (!o || o.app !== "ready" || o.kind !== "damage-log" || !Array.isArray(o.entries)) return { ok: false, error: "That file is not a Ready damage log." };
+    return { ok: true, entries: o.entries.slice(0, 2000).map(cleanDamage).filter(Boolean) };
+  }
+
   return {
     norm: norm, flatten: flatten, buildIndex: buildIndex, search: search,
     BLEACH: BLEACH, bleachDose: bleachDose,
@@ -417,5 +676,14 @@
     REMINDERS: REMINDERS, makeIcs: makeIcs, nthSunday: nthSunday,
     DEFAULT_NUMBERS: DEFAULT_NUMBERS, defaultPlan: defaultPlan, validatePlan: validatePlan,
     exportPlan: exportPlan, importPlan: importPlan, cleanChecks: cleanChecks,
+    makeDrillIcs: makeDrillIcs, fmtTime: fmtTime, dayKey: dayKey, joinNames: joinNames,
+    cleanPhone: cleanPhone, smsLink: smsLink, planRecipients: planRecipients, okMessage: okMessage, OK_NEEDS: NEEDS,
+    ROLL: ROLL, rollcallSummary: rollcallSummary,
+    dailyNeed: dailyNeed, supplyForecast: supplyForecast, forecastText: forecastText, expiryStatus: expiryStatus,
+    powerBankCharges: powerBankCharges, generatorRuntime: generatorRuntime, applianceLoad: applianceLoad,
+    LOG_KINDS: LOG_KINDS, logCounts: logCounts, logText: logText,
+    neighborFilter: neighborFilter, checkFirst: checkFirst,
+    quizStars: quizStars, pickQuiz: pickQuiz,
+    fitSize: fitSize, fmtMoney: fmtMoney, damageTotal: damageTotal, exportDamage: exportDamage, importDamage: importDamage,
   };
 });

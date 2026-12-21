@@ -143,7 +143,7 @@
   // The guide card for a route, as lines the page and the prompt can use.
   function cardFor(C, route) {
     var parts = String(route).split("/"), sec = parts[0], id = parts[1];
-    var secs = C.SECTIONS || [], s = null, i;
+    var secs = (C.SECTIONS || []).concat(C.EXTRAS || []), s = null, i;
     for (i = 0; i < secs.length; i++) if (secs[i].id === sec) s = secs[i];
     var secTitle = s ? s.title : sec;
     function find(list) { for (var j = 0; j < (list || []).length; j++) if (list[j].id === id) return list[j]; return null; }

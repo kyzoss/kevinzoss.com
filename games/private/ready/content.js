@@ -1011,5 +1011,557 @@
     ],
   };
 
-  return { SECTIONS: SECTIONS, FIRST_AID: FIRST_AID, TOOLS: TOOLS, KITS: KITS, KNOTS: KNOTS, PHRASES: PHRASES, KIDS: KIDS };
+
+  // ------------------------------------------------------------ extra sections
+  // Ten more sections. Same shape as SECTIONS (title, short, intro, kw, articles
+  // of blocks) so search, Ask and the section renderer treat them alike. The
+  // interactive parts (trackers, calculators, quiz) live in extras.js; data that
+  // stays on the phone uses its own localStorage key or IndexedDB.
+  var EXTRAS = [
+    {
+      id: "hazards", title: "Other disasters", short: "Smoke, wildfire, heat, outages, refinery, floods, tsunami alerts.", tone: "red",
+      kw: ["hazard", "disaster", "emergency", "smoke", "fire", "heat", "refinery", "flood", "storm", "outage"],
+      intro: "Earthquakes are not the only risk in El Segundo. Short steps for the others. When unsure, take the safer action.",
+      articles: [
+        {
+          id: "refinery", title: "Refinery or chemical release: SHELTER IN PLACE", kw: ["refinery", "chevron", "chemical", "shelter in place", "fumes", "odor", "smell", "gas cloud", "hazmat", "flaring", "toxic"],
+          blocks: [
+            { warn: "If officials say **shelter in place**, or you smell strong chemical fumes, see a thick cloud, or your eyes and throat burn: **go inside now and stay inside.** Do not go outside to look." },
+            { steps: [
+              "**Go inside** the nearest building. Bring children and pets in.",
+              "**Close and lock all windows and doors.** Close the fireplace damper.",
+              "**Turn off the heating, air conditioning and all fans** (bathroom and kitchen fans too). Close vents.",
+              "Go to a room with **few or no windows**, above ground level if you can (some chemicals are heavier than air).",
+              "**Seal gaps** around doors, windows and vents with wet towels, plastic sheeting and tape.",
+              "**Listen to KNX 1070 AM or KFI 640 AM** or watch official alerts. Stay put until officials say it is safe.",
+              "When the all clear is given, open windows and doors and turn the air back on to air the house out.",
+            ] },
+            { dont: [
+              "**Do not go outside to look** or to take photos.",
+              "**Do not drive to pick up children** from school. Schools shelter in place too and keep children safe inside.",
+              "**Do not call 911** unless someone is hurt or in danger. Keep lines free.",
+            ] },
+            { h: "If you are in a car" },
+            { p: "Close the windows and vents and set the fan to off or recirculate. Drive out of the area if you can do it safely and you are not told otherwise, or go into the nearest building." },
+            { h: "If you were exposed" },
+            { list: [
+              "Burning eyes or skin: rinse with lots of clean water for 15 minutes.",
+              "Take off clothes that may have chemicals on them and put them in a sealed bag.",
+              "**Trouble breathing, chest pain or confusion: call 911.** For questions about a swallowed or breathed in chemical, call Poison Control at 1-800-222-1222.",
+            ] },
+            { tip: "A flare or smoke you can see at the refinery is not always dangerous, but do not guess. If you smell strong fumes, feel irritation, or are told to shelter, shelter in place right away." },
+          ],
+        },
+        {
+          id: "lax", title: "LAX incidents (airport fire, crash, fuel spill)", kw: ["lax", "airport", "plane", "aircraft", "crash", "jet fuel", "fuel spill"],
+          blocks: [
+            { p: "An incident at LAX next door follows the **same shelter-in-place steps** as a refinery release: go inside, close windows and doors, turn off the air and fans, listen to KNX 1070 AM or KFI 640 AM." },
+            { list: ["Stay away from the scene and keep roads clear for fire trucks and ambulances.", "Follow official instructions. Leave only if told to, by the route they give."] },
+          ],
+        },
+        {
+          id: "smoke", title: "Wildfire smoke and air quality (AQI)", kw: ["smoke", "aqi", "air quality", "n95", "mask", "air filter", "box fan", "clean room", "airnow", "asthma", "haze", "ash"],
+          blocks: [
+            { p: "Check the Air Quality Index (AQI) on the AirNow app or airnow.gov, or the fire and smoke map at fire.airnow.gov. Smoke can be bad even when you cannot see or smell much." },
+            { table: { head: ["AQI", "Level", "What to do"], rows: [
+              ["0 to 50", "Good (green)", "Normal activity."],
+              ["51 to 100", "Moderate (yellow)", "Very sensitive people: take it easy outside."],
+              ["101 to 150", "Unhealthy for sensitive groups (orange)", "Children, older adults, pregnant people and people with heart or lung disease: stay inside, cut outdoor activity."],
+              ["151 to 200", "Unhealthy (red)", "Everyone: limit time outside. Sensitive groups stay inside."],
+              ["201 to 300", "Very unhealthy (purple)", "Everyone: stay inside with windows closed. Run a clean room."],
+              ["301 and up", "Hazardous (maroon)", "Everyone: stay inside. Consider leaving the area if you cannot keep indoor air clean."],
+            ] } },
+            { h: "Masks" },
+            { list: [
+              "Use a well fitted **N95** (or KN95) respirator outdoors. It must seal around the nose and mouth.",
+              "**Cloth masks, paper dust masks and surgical masks do not protect** you from smoke.",
+              "N95s are not made to fit small children. Keep kids inside instead.",
+            ] },
+            { h: "Make a clean room" },
+            { steps: [
+              "Pick one room everyone can fit in, with few windows and doors. Close them.",
+              "Run a **portable HEPA air cleaner** sized for the room. If you have none, make a **box fan filter**: tape a 20 by 20 inch **MERV 13** furnace filter to the back (air intake side) of a box fan, arrow pointing toward the fan.",
+              "Set central air to **recirculate** and close the fresh air intake. Use the best filter it takes.",
+              "Do not add indoor smoke: no candles, frying, broiling, smoking or gas stove use, and no vacuuming unless it has a HEPA filter.",
+            ] },
+            { warn: "Never leave a box fan filter running unattended or while you sleep. Watch for anyone with **trouble breathing, chest pain or wheezing that does not stop**: call 911. Asthma: see First aid." },
+            { go: [["#firstaid/asthma", "Asthma attack"], ["#kits/gobag", "Go bag"]] },
+          ],
+        },
+        {
+          id: "wildfire", title: "Wildfire evacuation: Ready, Set, Go!", kw: ["wildfire", "fire", "evacuation", "evacuate", "ready set go", "evacuation order", "evacuation warning", "brush fire", "leave early"],
+          blocks: [
+            { h: "Ready (now)" },
+            { list: ["Pack a **go bag** for each person and pet. Know two ways out of your area.", "Clear dry leaves and anything that burns from around the house, gutters and roof.", "Sign up for alerts and keep the car at least half full."] },
+            { h: "Set (fire nearby, or high wind and fire weather)" },
+            { list: ["Put go bags, medicines, documents and pets' carriers in the car. **Park facing out.**", "Wear long sleeves, long pants, sturdy shoes; have an N95 ready.", "Keep phones charged and the radio on (KNX 1070 AM, KFI 640 AM)."] },
+            { h: "Go (leave early)" },
+            { steps: [
+              "**Evacuation Order: leave now.** Danger is immediate.",
+              "**Evacuation Warning: get ready, and leave now** if you need extra time (older people, pets, horses, people with disabilities).",
+              "**Do not wait for an order if you feel unsafe.** Leaving early keeps roads clear for fire crews.",
+              "Close all windows and doors, leave them unlocked, turn off the gas at the meter only if officials tell you to, and leave lights on so the house is visible in smoke.",
+              "Follow the routes officials give. Never drive through flames or heavy smoke.",
+            ] },
+            { warn: "**Trapped in a car:** park away from plants and brush, keep the engine running, close windows and vents, lie on the floor and cover up with a wool or cotton blanket. Call 911. **Trapped at home:** stay inside, away from outside walls and windows, with doors closed and water filled sinks and tubs." },
+          ],
+        },
+        {
+          id: "heat", title: "Extreme heat", kw: ["heat", "heat wave", "hot", "heat stroke", "heat exhaustion", "cooling center", "elderly", "car", "dehydration", "air conditioning"],
+          blocks: [
+            { list: [
+              "**Stay in air conditioning** during the hottest hours. No AC at home? Go to a **cooling center** (Los Angeles County and cities open them in heat waves; listen to the radio or check Alert LA County), a library or a mall.",
+              "A fan alone does not prevent heat illness when it is in the high 90s or hotter. Take cool showers instead.",
+              "**Drink water often**, before you feel thirsty. Avoid alcohol and very sugary drinks.",
+              "Wear light, loose clothes and a hat. Do outdoor jobs early in the morning.",
+              "**Check on older people, people living alone and people with health problems at least twice a day.**",
+            ] },
+            { warn: "**Never leave children, older people or pets in a parked car**, not even for a minute with the windows cracked. A car can get about 20 F hotter in 10 minutes." },
+            { h: "Heat stroke: call 911" },
+            { p: "Body temperature **103 F or higher**, hot red skin (dry or damp), fast strong pulse, headache, dizziness, nausea, **confusion** or passing out. Call 911, move the person somewhere cooler and cool them fast with cool wet cloths or a cool bath. Do not give drinks to someone who is confused or not fully awake." },
+            { h: "Heat exhaustion" },
+            { p: "Heavy sweating, cold pale clammy skin, fast weak pulse, nausea or vomiting, muscle cramps, tiredness, dizziness, headache, fainting. Move to a cool place, loosen clothes, put cool wet cloths on the body and sip water. **Get medical help** if they are throwing up, it gets worse, or it lasts more than 1 hour." },
+            { go: [["#firstaid/heat", "First aid: heat"]] },
+          ],
+        },
+        {
+          id: "outage", title: "Power outages and Public Safety Power Shutoffs", kw: ["power outage", "blackout", "psps", "public safety power shutoff", "edison", "sce", "electricity", "medical device", "medical baseline", "traffic lights"],
+          blocks: [
+            { p: "In very dry, windy fire weather, Southern California Edison may turn power off on purpose (a **Public Safety Power Shutoff**) to prevent fires. They try to warn customers a day or more ahead. Outages after storms or quakes can come with no warning." },
+            { list: [
+              "Keep the **fridge and freezer closed**: about 4 hours safe in the fridge, about 48 hours in a full freezer (24 if half full).",
+              "**Medical devices** (oxygen, CPAP, powered wheelchairs, medicines that need cold): have a backup battery or plan, and ask SCE about the Medical Baseline program and outage alerts.",
+              "Unplug computers and appliances to protect them from a surge; leave one lamp switched on so you know when power is back.",
+              "Use flashlights, not candles. Charge phones and power banks before a planned shutoff.",
+              "Traffic lights out: treat the intersection as an **all-way stop.**",
+              "Report outages to Southern California Edison at 1-800-611-1911.",
+            ] },
+            { warn: "Generators, grills and camp stoves **outdoors only**, at least 20 feet from doors, windows and vents. Never use a gas oven or stove to heat the home. Stay 30 feet from any downed power line." },
+            { go: [["#power", "Power planner"], ["#home/electric", "Electricity and generators"]] },
+          ],
+        },
+        {
+          id: "flood", title: "Floods and storms", kw: ["flood", "flooding", "storm", "rain", "turn around dont drown", "mudslide", "debris flow", "sandbags", "atmospheric river", "flash flood"],
+          blocks: [
+            { warn: "**Turn around, don't drown.** Just **6 inches of moving water** can knock you down, about **12 inches** can carry away most cars, and **2 feet** can carry away SUVs and trucks." },
+            { list: [
+              "**Never walk, swim or drive through flood water.** You cannot see how deep it is or whether the road under it is gone.",
+              "Stay out of **flood control channels**, storm drains and creeks. They fill in minutes.",
+              "Near hillsides or burn areas, watch for **mud and debris flows**: leave early if told to.",
+              "Move valuables and documents up high. Many fire stations give out sandbags before big storms: ask.",
+              "Stay away from downed power lines and anything touching them.",
+              "If water comes into the house, turn off the main breaker only if you can reach it without standing in water.",
+            ] },
+            { go: [["#library/mold", "Mold after water damage"]] },
+          ],
+        },
+        {
+          id: "tsunami-alerts", title: "Tsunami Warning, Advisory, Watch", kw: ["warning", "advisory", "watch", "alert", "beach", "natural warning", "wave"],
+          blocks: [
+            { table: { head: ["Alert", "What it means", "What to do"], rows: [
+              ["**Tsunami Warning**", "A dangerous tsunami with flooding is expected or happening.", "**Go to high ground or inland now**, on foot if you can. Stay away until officials say it is safe."],
+              ["**Tsunami Advisory**", "Strong currents and dangerous waves for people in or very near the water.", "**Get out of the water and off the beach.** Stay away from harbors and marinas."],
+              ["**Tsunami Watch**", "A distant quake may cause a tsunami.", "Stay tuned to the radio and alerts and **be ready to act.**"],
+              ["Information Statement", "A quake happened, but there is no threat or it is very far away.", "No action, unless more alerts follow."],
+            ] } },
+            { warn: "**Natural warnings beat any alert.** If you are near the coast and feel **strong or long shaking**, see the sea **suddenly pull back**, or hear a loud roar from the ocean: **go now.** Do not wait for an official warning." },
+            { go: [["#now/tsunami", "Tsunami: El Segundo"]] },
+          ],
+        },
+        {
+          id: "pandemic", title: "Pandemic or quarantine at home", kw: ["pandemic", "quarantine", "isolation", "flu", "covid", "sick", "virus", "outbreak", "public health", "infection"],
+          blocks: [
+            { list: [
+              "Follow **Los Angeles County Public Health** instructions on the radio and official alerts.",
+              "Keep **2 weeks** of food, water, medicines, a thermometer, fever reducers and soap at home.",
+              "**Stay home when sick.** Keep the sick person in their own room, with their own bathroom if possible. One healthy caregiver.",
+              "Wear a well fitted mask around the sick person. Open windows when weather allows for fresh air.",
+              "**Wash hands** with soap for 20 seconds. Clean door handles, taps, phones and switches every day.",
+              "Check on neighbors by phone or text. Drop supplies at the door.",
+            ] },
+            { warn: "**Call 911** for trouble breathing, chest pain or pressure that does not go away, new confusion, cannot stay awake, or blue or gray lips or face. Tell the dispatcher the person may be contagious." },
+          ],
+        },
+      ],
+    },
+    {
+      id: "ok", title: "I'm OK messages", short: "One tap: text the family where you are and if you need help.", tone: "green",
+      kw: ["im ok", "i am ok", "safe", "text", "message", "sms", "status", "door sign", "we are ok", "need help", "check in", "family"],
+      intro: "Build a short text, then send it with your phone's Messages app. Names, numbers and meeting places come from Our plan.",
+      articles: [
+        {
+          id: "why", title: "Why text, and texting by satellite", kw: ["text", "satellite", "messages", "network", "cell service", "iphone"],
+          blocks: [
+            { list: [
+              "**Texts get through when calls do not.** A text needs very little of the network and the phone keeps trying in the background.",
+              "Send **one short message to your out-of-area contact.** Long distance often works when local lines are jammed.",
+              "**iPhone 14 and later** can send Messages by **satellite** with no cell or Wi-Fi service (iOS 18 or later; go outside with a clear view of the sky and follow the prompts). Emergency SOS via satellite can reach 911. Some newer Android phones can text by satellite too.",
+              "If the Messages app shows the text failed, try again later. Keep the screen dim and the phone in low power mode.",
+            ] },
+            { go: [["#comms/phones", "Phones and messages"], ["#plan", "Our contacts"]] },
+          ],
+        },
+        {
+          id: "door", title: "Door sign: where we went", kw: ["door", "note", "sign", "where we went", "searchers"],
+          blocks: [
+            { p: "If you leave the house, put a sign **inside a window or on the inside of the door**, where searchers will see it but passers-by will not see that the house is empty. Search teams may spray-paint marks on houses: do not remove them." },
+          ],
+        },
+      ],
+    },
+    {
+      id: "rollcall", title: "Household roll call", short: "Who is safe, hurt, missing. Last seen where and when.", tone: "gold",
+      kw: ["roll call", "headcount", "who is safe", "missing", "accounted", "family", "status", "injured", "pets", "last seen"],
+      intro: "Tap a status for each person and pet. Every change is time stamped and kept on this phone.",
+      articles: [
+        {
+          id: "how", title: "Using roll call", kw: ["missing", "reunite", "red cross", "safe and well"],
+          blocks: [
+            { list: [
+              "Do a roll call right after the shaking stops, and again each time the family splits up.",
+              "Write **where and when** you last saw anyone who is missing. Tell fire crews or police at the scene.",
+              "Do not go into a damaged building to search. Call out, listen, mark the spot and tell rescuers.",
+              "Pets often hide after a quake. Check closets, under beds and nearby yards. Bring a leash or carrier.",
+            ] },
+          ],
+        },
+      ],
+    },
+    {
+      id: "supplies", title: "Water and food tracker", short: "What we have, what we use, how many days it lasts.", tone: "blue",
+      kw: ["water", "food", "supplies", "inventory", "tracker", "how long", "days left", "gallons", "calories", "expiry", "expiration", "rotate", "rationing"],
+      intro: "Enter stored water and food. Ready works out the daily need for your household and how many days it lasts.",
+      articles: [
+        {
+          id: "estimates", title: "About these numbers", kw: ["planning", "estimate", "gallon", "calories", "ration"],
+          blocks: [
+            { list: [
+              "These are **planning estimates**, not medical advice.",
+              "**Water:** 1 gallon per person per day (half to drink, half for cooking and washing). More for children, nursing mothers, sick people and in hot weather. Pets: about a quarter gallon a day for a cat or small dog and three quarters for a large dog.",
+              "**Food:** about 2,000 calories a day per adult and about 1,600 per child, the same planning figures as the Kits page. Small children need less, teenagers and active adults more.",
+              "**Never ration water.** Drink what you need today and look for more tomorrow. You can cut food more safely than water.",
+              "Rotate stored tap water every 6 months. Eat and replace kit food before it expires.",
+            ] },
+            { go: [["#water/hidden", "Hidden water in the home"], ["#kits/home", "Home kit"]] },
+          ],
+        },
+      ],
+    },
+    {
+      id: "power", title: "Power planner", short: "Phone battery, power banks, car charging, generator run time.", tone: "green",
+      kw: ["power", "battery", "power bank", "charge", "charging", "phone", "generator", "watts", "fuel", "run time", "mah", "low power mode", "car charger", "cpap"],
+      intro: "Make phones last, work out how many charges a power bank gives, and how long a generator tank runs.",
+      articles: [
+        {
+          id: "phone", title: "Make the phone battery last", kw: ["low power mode", "battery saver", "airplane mode", "brightness", "battery"],
+          blocks: [
+            { list: [
+              "Turn on **Low Power Mode** (iPhone) or **Battery Saver** (Android).",
+              "Use **airplane mode** between checks. Turn it off on the hour, check messages, then turn it back on. Searching for a weak signal drains the battery fast.",
+              "**Dim the screen** and use Night mode here. Close apps you do not need. Turn off Bluetooth and Wi-Fi when not in use.",
+              "**Text, do not call.** Do not stream video.",
+              "**Keep it warm but not hot.** Cold drains batteries; keep the phone in an inside pocket. Never leave it in a hot car or in the sun.",
+            ] },
+          ],
+        },
+        {
+          id: "car", title: "Charging from a car", kw: ["car", "car charger", "engine", "garage", "carbon monoxide"],
+          blocks: [
+            { list: [
+              "**Run the engine while charging** so the car battery does not go flat.",
+              "A full phone charge from a car can take **an hour or more.**",
+              "Charge phones and power banks together, then turn the engine off.",
+            ] },
+            { warn: "**Never run a car in a garage**, even with the door open, or near open windows. Carbon monoxide kills without warning. Park outside in the open." },
+          ],
+        },
+        {
+          id: "generator", title: "Generator safety", kw: ["generator", "carbon monoxide", "co", "backfeed", "extension cord", "fuel"],
+          blocks: [
+            { warn: "Run generators **outdoors only, at least 20 feet from doors, windows and vents.** Never in the house, garage, carport, crawl space or on a porch. Put a battery **carbon monoxide alarm** inside. Headache, dizziness, nausea or sleepiness: get everyone into fresh air and call 911." },
+            { list: [
+              "**Never plug a generator into a wall outlet** (backfeeding). It can kill utility workers and neighbors. Use heavy duty outdoor cords or a transfer switch installed by an electrician.",
+              "Turn it off and **let it cool before refueling.** Store fuel outside the house in approved cans.",
+              "Start the fridge first, alone: motors need 2 to 3 times their running watts for a moment when they start.",
+            ] },
+            { go: [["#firstaid/co", "Carbon monoxide poisoning"], ["#home/electric", "Electricity and generators"]] },
+          ],
+        },
+      ],
+    },
+    {
+      id: "damage", title: "Damage and claims log", short: "Photos and notes of damage for insurance and FEMA.", tone: "gold",
+      kw: ["damage", "insurance", "claim", "photos", "fema", "inventory", "adjuster", "receipts", "disaster assistance", "documentation"],
+      intro: "Photograph damage room by room before you clean up. Photos and notes stay on this phone. Export a backup or print a report.",
+      articles: [
+        {
+          id: "tips", title: "Tips for a smooth claim", kw: ["insurance", "claim", "fema", "receipts", "adjuster", "photos", "before cleanup"],
+          blocks: [
+            { steps: [
+              "**Photograph and video all damage before cleanup**, wide shots of each room first, then close ups. Include the outside, roof, foundation and chimney.",
+              "**List every room**, even if it looks fine. Hidden damage shows up later.",
+              "**Keep receipts** for repairs, hotels, meals, supplies and anything you buy because of the disaster.",
+              "**Call your insurance company** as soon as you can and write down the claim number and who you spoke to. Earthquake damage is usually covered only by a separate earthquake policy.",
+              "Make only the repairs needed to prevent more damage (cover a hole with a tarp). Keep damaged items until the adjuster sees them, if it is safe.",
+              "Apply for **FEMA** disaster assistance when it is declared: disasterassistance.gov or 1-800-621-3362.",
+            ] },
+            { dont: ["Do not pay a contractor in full upfront. FEMA and insurance inspectors never charge a fee."] },
+            { go: [["#after/insurance", "Insurance, FEMA and scams"], ["#home/damage", "Is the house safe?"]] },
+          ],
+        },
+      ],
+    },
+    {
+      id: "log", title: "Event and aftershock log", short: "One tap to note an aftershock, outages and what happened.", tone: "blue",
+      kw: ["log", "aftershock", "timeline", "diary", "journal", "events", "record", "power out", "water off", "road closed", "help arrived"],
+      intro: "Tap when you feel an aftershock or something changes. The times help you, rescuers and insurance later.",
+      articles: [
+        {
+          id: "aftershocks", title: "What to expect from aftershocks", kw: ["aftershock", "magnitude", "usgs"],
+          blocks: [
+            { list: [
+              "Aftershocks are normal. The **largest is usually about 1 magnitude smaller** than the main quake.",
+              "Most come in the first hours and days, but strong ones can come weeks or months later.",
+              "Occasionally a quake is followed by a larger one. **Drop, Cover, Hold On every time.**",
+              "Stay out of damaged buildings; aftershocks can bring them down.",
+            ] },
+            { go: [["#now/dch", "Drop, Cover, Hold On"]] },
+          ],
+        },
+      ],
+    },
+    {
+      id: "neighbors", title: "Neighbor network", short: "Who can help, who to check on first. Skills and tools nearby.", tone: "green",
+      kw: ["neighbor", "neighbors", "neighborhood", "block", "community", "cert", "skills", "check on", "elderly", "ham radio", "generator", "help"],
+      intro: "Know your neighbors before a disaster. List who has skills and tools, and who will need a check first.",
+      articles: [
+        {
+          id: "organize", title: "Organize your block and get CERT training", kw: ["cert", "community emergency response team", "block meeting", "training", "organize"],
+          blocks: [
+            { steps: [
+              "**Hold a short block meeting** (a driveway or a park is fine). Share names, phone numbers and who lives alone or needs help.",
+              "Agree on **a meeting spot** for the block and a way to signal \"we are OK\" (for example a sign in the window).",
+              "List skills and tools: medical training, ham radio, building trades, languages; generators, chainsaws, ladders, water storage.",
+              "Agree who checks on whom, starting with older people, people with disabilities, infants and anyone on medical devices.",
+              "**Take CERT training.** Community Emergency Response Team classes are free and teach basic first aid, light search and rescue, fire safety and how to organize helpers. Ask the El Segundo Fire Department or Los Angeles County about the next class.",
+            ] },
+            { tip: "Keep this list private. It is on this phone only. Ask each neighbor before you write down their needs." },
+          ],
+        },
+      ],
+    },
+    {
+      id: "drills", title: "Family drills and quiz", short: "Practice Drop, Cover, Hold On and more. A quiz for kids and adults.", tone: "gold",
+      kw: ["drill", "practice", "quiz", "test", "game", "exercise", "rehearse", "great shakeout", "shakeout"],
+      intro: "Practice makes it automatic. Run a drill with a timer, then try the quiz together.",
+      articles: [
+        {
+          id: "dcho", title: "Drill: Drop, Cover, Hold On", kw: ["drop cover hold on", "earthquake drill", "shakeout"], minutes: 3, times: [0, 10, 0, 60, 0],
+          blocks: [{ steps: [
+            "Everyone goes to a different room. A grown-up shouts **\"Earthquake!\"**",
+            "**Drop** to hands and knees right where you are.",
+            "**Cover** head and neck. Crawl under a sturdy table or next to an inside wall, away from windows.",
+            "**Hold on** for 60 seconds, as if the shaking is still going.",
+            "Talk it over: was there a safe spot in every room? What could fall on you? Fix it this week.",
+          ] }],
+        },
+        {
+          id: "evac", title: "Drill: get out and go to the meeting place", kw: ["evacuation", "meeting place", "fire drill", "two ways out"], minutes: 10, times: [0, 0, 0, 0, 0],
+          blocks: [{ steps: [
+            "Start the timer and call **\"Everybody out!\"**",
+            "Each person grabs shoes and their go bag if it is on the way. Do not stop for anything else.",
+            "Use the nearest safe exit. Find a **second way out** of each bedroom.",
+            "Meet at the **meeting place near the house** (see Our plan). Count everyone, pets too.",
+            "Stop the timer. Talk about what slowed you down.",
+          ] }],
+        },
+        {
+          id: "shutoffs", title: "Drill: shutoff walk-through (do not turn anything)", kw: ["shutoff", "meter", "wrench", "walk through", "water main", "breaker"], minutes: 5, times: [0, 0, 0, 0, 0],
+          blocks: [{ steps: [
+            "Walk to the gas meter with the wrench. **Do not turn the valve.** Only the gas company turns it back on.",
+            "Point to the valve with the flat tab on the pipe coming out of the ground.",
+            "Show how a **quarter turn crosswise to the pipe** would close it. Check the wrench fits.",
+            "Say the rule out loud: **shut it off only if you smell gas or hear hissing**, after everyone is outside.",
+            "Also find the water main and the main breaker. Write all three in Our plan.",
+          ] }],
+        },
+        {
+          id: "kit", title: "Drill: flashlight and kit check", kw: ["flashlight", "kit check", "batteries", "go bag"], minutes: 15, times: [0, 0, 0, 0, 0],
+          blocks: [{ steps: [
+            "Turn the lights off. Each person finds their flashlight in the dark (by the bed is best).",
+            "Test every flashlight and radio. Replace weak batteries.",
+            "Open the kit. Check water dates, food dates and medicines.",
+            "Charge power banks. Update the cash and copies of documents.",
+            "Tick the Kits page and press Checked today.",
+          ] }],
+        },
+        {
+          id: "sdr", title: "Drill for kids: Stop, Drop and Roll", kw: ["stop drop roll", "clothes on fire", "kids fire safety"], minutes: 3, times: [0, 0, 0, 10, 0],
+          blocks: [{ steps: [
+            "Explain: if your clothes ever catch fire, do not run. Running makes the fire bigger.",
+            "**Stop** right where you are.",
+            "**Drop** to the ground and **cover your face** with your hands.",
+            "**Roll** over and over, back and forth, until the fire is out (practice for 10 seconds).",
+            "Then cool the burn with cool running water and tell a grown-up.",
+          ] }],
+        },
+      ],
+    },
+    {
+      id: "calm", title: "Calm kit for adults", short: "Grounding, breathing, sleep, helping others, when to get help.", tone: "green",
+      kw: ["calm", "stress", "anxiety", "panic", "grounding", "breathing", "sleep", "mental health", "988", "psychological first aid", "coping", "burnout", "journal", "mood"],
+      intro: "Stress after a disaster is normal. These steps help you, and help you help others.",
+      articles: [
+        {
+          id: "pfa", title: "Psychological first aid basics", kw: ["psychological first aid", "pfa", "safety", "calm", "connection", "hope", "comfort"],
+          blocks: [
+            { p: "You do not need training to help. Five things help people recover after a disaster:" },
+            { steps: [
+              "**Safety:** move people away from danger, meet basic needs (water, food, warmth, a place to rest).",
+              "**Calm:** speak slowly and quietly. Listen more than you talk. Do not push people to tell the story.",
+              "**Connection:** help people reach family and friends. Keep families together. Do not leave a frightened person alone.",
+              "**Help them help themselves:** give clear, true information and small tasks people can do.",
+              "**Hope:** remind people that help is coming and most people recover. Do not make promises you cannot keep.",
+            ] },
+          ],
+        },
+        {
+          id: "grounding", title: "5-4-3-2-1 grounding", kw: ["grounding", "5 4 3 2 1", "senses", "panic", "anxiety", "present"],
+          blocks: [
+            { p: "When thoughts race, use your senses to come back to right now. Say each one out loud or in your head:" },
+            { steps: [
+              "**5** things you can **see**.",
+              "**4** things you can **touch** (your feet on the floor, your clothes).",
+              "**3** things you can **hear**.",
+              "**2** things you can **smell** (or two smells you like).",
+              "**1** thing you can **taste**, or one kind thing to say to yourself.",
+            ] },
+          ],
+        },
+        {
+          id: "breathing", title: "Box breathing", kw: ["box breathing", "breathe", "square breathing", "slow breathing"],
+          blocks: [
+            { p: "Breathe in for 4, hold for 4, breathe out for 4, hold for 4. Repeat for 2 to 5 minutes. Slow breathing out tells the body it is safe. If you feel dizzy, breathe normally." },
+          ],
+        },
+        {
+          id: "sleep", title: "Sleep in a crisis", kw: ["sleep", "insomnia", "rest", "nightmares", "tired"],
+          blocks: [
+            { list: [
+              "Take turns: one adult stays awake on watch while others sleep, in shifts.",
+              "Keep shoes, a flashlight and glasses by the bed so you can rest knowing you are ready.",
+              "Cut caffeine after noon and limit alcohol. Both make sleep worse.",
+              "Stop the news and the phone an hour before sleep. Check once on the hour instead of all the time.",
+              "Cannot sleep? Rest anyway: lie down, slow your breathing, relax each muscle from feet to head. Short naps help.",
+            ] },
+          ],
+        },
+        {
+          id: "helpers", title: "Helping others without burning out", kw: ["burnout", "helper", "caregiver", "volunteer", "self care"],
+          blocks: [
+            { list: [
+              "**Put on your own oxygen mask first:** eat, drink, rest, then help.",
+              "Work in shifts and with a buddy. Check on each other.",
+              "Do what you can, then let it go. You cannot fix everything.",
+              "Talk about what you saw with someone you trust.",
+              "Watch for warning signs in yourself: snapping at people, numbness, cannot stop working, cannot sleep.",
+            ] },
+          ],
+        },
+        {
+          id: "seekhelp", title: "Signs to get help (now or later)", kw: ["988", "crisis", "suicide", "depression", "ptsd", "counseling", "help"],
+          blocks: [
+            { list: [
+              "Feeling hopeless, numb or panicky most of the time for **more than 2 to 4 weeks**.",
+              "Flashbacks or nightmares that do not ease, or avoiding places and people.",
+              "Cannot sleep, eat or do daily tasks. Drinking or using drugs more.",
+              "Children: long lasting clinginess, bedwetting, nightmares or acting out.",
+            ] },
+            { warn: "**Thoughts of suicide or harming yourself or others: call or text 988** (Suicide and Crisis Lifeline), any time. If someone is in immediate danger, call 911." },
+            { go: [["#after/mental", "Helping kids cope"], ["#kids", "Kids page"]] },
+          ],
+        },
+      ],
+    },
+  ];
+
+  // ------------------------------------------------------------ power planner data
+  // Typical figures only; the label on the device is better.
+  var POWER = {
+    phones: [
+      { id: "small", label: "Small or older phone (about 3,000 mAh)", mah: 3000 },
+      { id: "iphone", label: "Typical iPhone (about 3,400 mAh)", mah: 3400 },
+      { id: "iphone-big", label: "Large iPhone, Plus or Pro Max (about 4,400 mAh)", mah: 4400 },
+      { id: "android", label: "Typical Android (about 4,500 mAh)", mah: 4500 },
+      { id: "android-big", label: "Large Android (about 5,000 mAh)", mah: 5000 },
+      { id: "tablet", label: "Tablet (about 8,000 mAh)", mah: 8000 },
+    ],
+    banks: [5000, 10000, 20000, 26800],
+    // running watts; start = extra surge for motors
+    appliances: [
+      { id: "fridge", label: "Refrigerator", watts: 200, start: 1200 },
+      { id: "freezer", label: "Chest freezer", watts: 100, start: 800 },
+      { id: "cpap", label: "CPAP (no heated humidifier)", watts: 60 },
+      { id: "cpap-h", label: "CPAP with heated humidifier", watts: 100 },
+      { id: "phone", label: "Phone charging", watts: 10 },
+      { id: "lights", label: "LED light bulb", watts: 10 },
+      { id: "router", label: "Wi-Fi router and modem", watts: 25 },
+      { id: "laptop", label: "Laptop", watts: 60 },
+      { id: "tv", label: "TV (LED)", watts: 100 },
+      { id: "fan", label: "Box fan", watts: 75 },
+      { id: "microwave", label: "Microwave", watts: 1200 },
+      { id: "kettle", label: "Electric kettle", watts: 1500 },
+    ],
+  };
+
+  // ------------------------------------------------------------ neighbor tags
+  var NEIGHBOR_TAGS = {
+    skills: [["medical", "Medical"], ["ham", "Ham radio"], ["construction", "Construction"], ["spanish", "Speaks Spanish"], ["languages", "Other languages"], ["childcare", "Childcare"]],
+    tools: [["generator", "Generator"], ["chainsaw", "Chainsaw"], ["ladder", "Ladder"], ["water", "Water storage"], ["tools", "Hand tools"], ["firstaid", "First aid kit"]],
+    needs: [["elderly", "Older adult"], ["disability", "Disability"], ["infant", "Infant"], ["pets", "Pets"], ["medical", "Medical device"], ["alone", "Lives alone"]],
+    status: [["checked", "Checked"], ["ok", "OK"], ["help", "Needs help"], ["away", "Not home"]],
+  };
+
+  // ------------------------------------------------------------ family quiz
+  // q: question, a: options, c: index of the correct option, why: explanation.
+  // Every fact agrees with the guide above.
+  function qz(level, q, a, c, why, route) { return { level: level, q: q, a: a, c: c, why: why, route: route || "" }; }
+  var QUIZ = [
+    qz("kids", "The ground starts shaking. What do you do?", ["Run outside", "Drop, Cover, Hold On", "Stand in a doorway"], 1, "Drop to your hands and knees, cover your head and neck, and hold on until the shaking stops.", "now/dch"),
+    qz("kids", "Where is a good place to take cover?", ["Under a strong table", "Next to a window", "On top of the bed"], 0, "A sturdy table keeps falling things off you. Stay away from windows.", "now/dch"),
+    qz("kids", "You are in bed when the shaking starts. What do you do?", ["Jump up and run to the hall", "Stay in bed and cover your head with a pillow", "Stand by the window"], 1, "Getting up in the dark means broken glass. Stay in bed, face down, pillow over your head.", "now/where"),
+    qz("kids", "The shaking stopped. What should you put on first?", ["Sturdy shoes", "Slippers", "Nothing, bare feet are fine"], 0, "There may be broken glass everywhere. Sturdy shoes protect your feet.", "now/first10"),
+    qz("kids", "What are the little shakes after a big earthquake called?", ["Aftershocks", "Thunder", "Echoes"], 0, "Aftershocks can come for days. Drop, Cover, Hold On every time.", "after/aftershocks"),
+    qz("kids", "Three whistle blasts mean...", ["Hello", "Help", "Dinner time"], 1, "Three of anything (blasts, flashes, shouts) means help.", "comms/signals"),
+    qz("kids", "You smell rotten eggs in the house after a quake. What do you do?", ["Turn on the lights to look", "Hide in a closet", "Tell a grown-up and get outside"], 2, "That smell can be a gas leak. Get out and do not touch light switches.", "home/gas"),
+    qz("kids", "You are at the beach and the ground shakes hard. What do you do when it stops?", ["Walk to high ground or inland right away", "Go look at the water", "Wait for a siren"], 0, "A tsunami can come in minutes. Go inland and uphill. Do not wait for a warning.", "now/tsunami"),
+    qz("kids", "Someone is badly hurt and not breathing. Who should a grown-up call?", ["911", "A friend", "Nobody"], 0, "911 is for life-threatening emergencies, like someone not breathing.", "firstaid/cpr"),
+    qz("kids", "You are trapped under something. What is better than shouting?", ["Tapping on a pipe or blowing a whistle", "Running", "Staying very quiet forever"], 0, "Tapping and whistles carry far and do not tire you out or make you breathe dust.", "comms/signals"),
+    qz("kids", "Is an earthquake anybody's fault?", ["Yes, someone made it happen", "No, earthquakes are nature", "Only if you were naughty"], 1, "Earthquakes happen when giant rocks under the ground slip. Nobody makes them happen.", "kids"),
+    qz("kids", "Your clothes catch fire. What do you do?", ["Run fast", "Stop, Drop and Roll", "Wave your arms"], 1, "Running makes fire bigger. Stop, drop, cover your face and roll.", "drills/sdr"),
+    qz("kids", "What does your Help me card have on it?", ["Your favorite games", "Your name and your grown-ups' phone numbers", "Nothing"], 1, "A helper can use it to call your family if you get separated.", "kids"),
+    qz("adults", "How much water should you store per person per day?", ["1 gallon", "1 quart", "2 cups"], 0, "1 gallon per person per day: half to drink, half for cooking and washing.", "water/amounts"),
+    qz("adults", "How many days of water and food should you store at minimum?", ["1 day", "3 days (2 weeks is better)", "No need, stores reopen fast"], 1, "Store at least 3 days. After a big quake 2 weeks is better.", "water/amounts"),
+    qz("adults", "You smell gas inside after a quake. What comes first?", ["Turn on the lights to find the leak", "Call from inside the house", "Get everyone out, then shut off the meter if it is safe"], 2, "Get out first. No switches or phones inside. Shut the meter off only once outside and only if safe.", "home/gas"),
+    qz("adults", "Who turns the gas back on after you shut it off?", ["You, with the wrench", "Only the gas company (SoCalGas)", "Any neighbor"], 1, "Only the gas company relights it safely. After a big quake that can take days or weeks.", "home/gas"),
+    qz("adults", "The gas meter valve is OFF when the tab is...", ["Crosswise to the pipe", "In line with the pipe", "Pointing up"], 0, "A quarter turn so the tab is crosswise (across) the pipe is OFF.", "home/gas"),
+    qz("adults", "How many drops of 6% unscented bleach treat 1 gallon of clear water?", ["2 drops", "8 drops", "1 tablespoon"], 1, "8 drops per gallon for clear water (16 for cloudy), then wait 30 minutes.", "water/purify"),
+    qz("adults", "How long should you boil water to make it safe?", ["Until it steams", "A rolling boil for 1 minute", "10 seconds"], 1, "A rolling boil for 1 minute at El Segundo's elevation.", "water/purify"),
+    qz("adults", "Phones are jammed after a disaster. Best way to reach family?", ["Call over and over", "Send a short text", "Call 911 to pass a message"], 1, "Texts get through when calls do not. Text one out-of-area contact.", "comms/phones"),
+    qz("adults", "When should you call 911 after a big quake?", ["To report shaking", "To ask about road closures", "Only for life-threatening emergencies"], 2, "Keep 911 free for life-threatening emergencies. Use the radio for news.", "comms/phones"),
+    qz("adults", "Is a doorway the safest place in an earthquake?", ["Yes, always", "No, Drop, Cover, Hold On instead", "Only upstairs"], 1, "In modern houses doorways are not stronger and the door can hit you.", "now/dont"),
+    qz("adults", "How long does a closed fridge keep food safe without power?", ["About 4 hours", "About 2 days", "About a week"], 0, "About 4 hours closed. A full freezer about 48 hours.", "water/foodsafety"),
+    qz("adults", "Where can you run a generator?", ["In the garage with the door open", "Outdoors, at least 20 feet from doors and windows", "On a covered porch"], 1, "Outdoors only, 20 feet or more from openings. Carbon monoxide kills without warning.", "home/electric"),
+    qz("adults", "How far should you stay from a downed power line?", ["At least 30 feet", "3 feet", "It is safe if it is not sparking"], 0, "Stay at least 30 feet away and treat every line as live.", "now/first10"),
+    qz("adults", "Officials say shelter in place after a refinery release. You should...", ["Open windows to air out the house", "Go outside to see what is happening", "Go inside, close windows, turn off the air and fans"], 2, "Go in, close up, turn off heating, air and fans, seal gaps and listen to KNX 1070 or KFI 640.", "hazards/refinery"),
+    qz("adults", "Which mask protects you from wildfire smoke?", ["A cloth mask", "A well fitted N95", "A surgical mask"], 1, "Only a well fitted N95 or KN95 filters smoke particles.", "hazards/smoke"),
+    qz("adults", "How much moving water can knock an adult off their feet?", ["About 6 inches", "About 3 feet", "Only waist deep water"], 0, "6 inches of moving water can knock you down. Turn around, don't drown.", "hazards/flood"),
+    qz("adults", "A Tsunami Advisory means...", ["A distant quake, just stay tuned", "Strong currents: get out of the water and off the beach", "No threat"], 1, "Advisory: dangerous currents and waves near the water. A Warning means go inland or to high ground.", "hazards/tsunami-alerts"),
+    qz("adults", "CPR compressions for an adult should be...", ["About 2 inches deep, 100 to 120 a minute", "Gentle, 60 a minute", "Only breaths, no compressions"], 0, "Push hard and fast, about 2 inches deep, 100 to 120 a minute. Hands-only CPR is fine if untrained.", "firstaid/cpr"),
+    qz("adults", "Where does a tourniquet go?", ["On the wound", "2 to 3 inches above the wound, not on a joint", "On the nearest joint"], 1, "2 to 3 inches above the wound (between it and the heart), not on a joint. Note the time.", "firstaid/bleeding"),
+    qz("adults", "Hot red skin, confusion and a very high temperature in a heat wave. What is it?", ["Heat stroke: call 911 and cool them fast", "Just tired: let them sleep", "Sunburn"], 0, "Heat stroke is life threatening. Call 911 and cool the person right away.", "hazards/heat"),
+    qz("adults", "Someone is thinking about suicide. What number can you call or text any time?", ["988", "A radio station", "Nobody, keep it private"], 0, "988 is the Suicide and Crisis Lifeline, call or text, any time.", "calm/seekhelp"),
+  ];
+
+  return { SECTIONS: SECTIONS, FIRST_AID: FIRST_AID, TOOLS: TOOLS, KITS: KITS, KNOTS: KNOTS, PHRASES: PHRASES, KIDS: KIDS, EXTRAS: EXTRAS, POWER: POWER, NEIGHBOR_TAGS: NEIGHBOR_TAGS, QUIZ: QUIZ };
 });

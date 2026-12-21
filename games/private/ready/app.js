@@ -41,7 +41,9 @@
   // Every route registers its own teardown (sensors, audio, timers, overlay).
   var cleanups = [];
   function onLeave(fn) { cleanups.push(fn); }
-  function leave() { var c = cleanups; cleanups = []; c.forEach(function (fn) { try { fn(); } catch (e) {} }); closeOverlay(); }
+  // A page can supply its own print sheet (door sign, damage report); the plan prints otherwise.
+  var printHook = null;
+  function leave() { var c = cleanups; cleanups = []; printHook = null; c.forEach(function (fn) { try { fn(); } catch (e) {} }); closeOverlay(); }
 
   // ------------------------------------------------------------ theme
   function isNight() { return document.documentElement.getAttribute("data-theme") === "night"; }
@@ -206,8 +208,10 @@
       else if (id === "kits") kitsPage(sub);
       else if (id === "kids") kidsPage(sub);
       else if (SEC[id]) sectionPage(id, sub);
+      else if (X && X.has(id)) X.render(id, sub);
       else home();
       if (id && SEC[id]) title = SEC[id].title + " | Ready";
+      else if (id && X && X.has(id)) title = X.title(id) + " | Ready";
     } catch (e) {
       view.innerHTML = '<div class="card"><p>Something went wrong showing this page.</p><a class="btn" href="#">Home</a></div>';
       if (window.console) console.warn(e);
@@ -219,18 +223,35 @@
   window.addEventListener("hashchange", route);
 
   // ------------------------------------------------------------ home
-  var QUICK = [["#tools/flashlight", "Flashlight"], ["#tools/whistle", "Whistle"], ["#tools/location", "My location"], ["#tools/metronome", "CPR metronome"], ["#tools/bleach", "Bleach calculator"]];
+  var QUICK = [["#ok", "I'm OK text"], ["#tools/flashlight", "Flashlight"], ["#tools/whistle", "Whistle"], ["#tools/location", "My location"], ["#tools/metronome", "CPR metronome"], ["#log", "Log aftershock"]];
+  // Home tiles in groups. Anything not listed lands in the last group.
+  var GROUPS = [
+    ["In an emergency", ["now", "firstaid", "hazards", "water", "home", "comms"]],
+    ["Track and coordinate", ["ok", "rollcall", "supplies", "damage", "log", "neighbors"]],
+    ["Tools and plan", ["tools", "power", "map", "plan", "kits", "phone", "ask"]],
+    ["Family and recovery", ["after", "kids", "calm", "drills", "library"]],
+  ];
+  var SPECIAL_TILES = {
+    map: '<a class="tile map" href="map.html"><b>Map</b><span>Offline map: hospitals, fire stations, water, shelters.</span></a>',
+    ask: '<a class="tile gold" href="ask.html"><b>Ask</b><span>Ask a question. Answers from this guide, offline. Optional AI on this phone.</span></a>',
+  };
   function home() {
-    var tiles = C.SECTIONS.map(function (s, i) {
+    var all = C.SECTIONS.concat(C.EXTRAS || []), byId = {}, used = {};
+    all.forEach(function (s) { byId[s.id] = s; });
+    function tile(id) {
+      used[id] = 1;
+      if (SPECIAL_TILES[id]) return SPECIAL_TILES[id];
+      var s = byId[id]; if (!s) return "";
       return '<a class="tile ' + esc(s.tone || "") + '" href="#' + s.id + '"><b>' + esc(s.title) + "</b><span>" + esc(s.short) + "</span></a>";
-    }).join("");
-    tiles += '<a class="tile map" href="map.html"><b>Map</b><span>Offline map: hospitals, fire stations, water, shelters.</span></a>';
-    tiles += '<a class="tile gold" href="ask.html"><b>Ask</b><span>Ask a question. Answers from this guide, offline. Optional AI on this phone.</span></a>';
+    }
+    var groups = GROUPS.map(function (g) { return [g[0], g[1].map(tile).join("")]; });
+    groups[groups.length - 1][1] += all.filter(function (s) { return !used[s.id]; }).map(function (s) { return tile(s.id); }).join("");
+    var tiles = groups.map(function (g) { return '<h2 class="tgroup">' + esc(g[0]) + '</h2><div class="tiles">' + g[1] + "</div>"; }).join("");
     view.innerHTML =
       '<a class="quake" href="#now"><span class="quake-t">EARTHQUAKE NOW</span><span class="quake-s">Drop, Cover, Hold On. Then the first 10 minutes.</span></a>' +
       '<form class="search" role="search" id="homeSearch"><input id="q" type="search" autocomplete="off" enterkeyhint="search" placeholder="Search: bleeding, gas, tsunami, water..." aria-label="Search everything" /></form>' +
       '<div class="results" id="homeResults"></div>' +
-      '<nav class="tiles" aria-label="Sections">' + tiles + "</nav>" +
+      '<nav aria-label="Sections">' + tiles + "</nav>" +
       '<h2 style="margin-top:18px">Quick tools</h2><div class="quick">' + QUICK.map(function (q) { return '<a class="qbtn" href="' + q[0] + '">' + q[1] + "</a>"; }).join("") + "</div>" +
       '<p class="offline" id="offline">Checking whether Ready is saved on this phone...</p>' +
       '<p class="foot">Emergency: call or text <a href="tel:911"><b>911</b></a>. This guide is a quick reference, not professional advice. ' +
@@ -260,7 +281,7 @@
   }
 
   // ------------------------------------------------------------ offline check
-  var MY_FILES = ["/play/ready/", "/play/ready/style.css", "/play/ready/content.js", "/play/ready/logic.js", "/play/ready/app.js", "/play/ready/map.html"];
+  var MY_FILES = ["/play/ready/", "/play/ready/style.css", "/play/ready/content.js", "/play/ready/logic.js", "/play/ready/extras.js", "/play/ready/app.js", "/play/ready/map.html"];
   function offlineStatus(el) {
     if (!el) return;
     if (!("caches" in window)) { el.textContent = "This browser cannot save Ready for offline use. Open once on Wi-Fi to save, or use another browser."; return; }
@@ -868,6 +889,7 @@
   }
   function buildPrint() {
     var p = plan, pp = document.getElementById("printPlan");
+    pp.className = "printplan";
     function row(k, v) { return v ? "<tr><th>" + esc(k) + "</th><td>" + esc(v) + "</td></tr>" : ""; }
     var html = "<h1>READY: OUR FAMILY PLAN</h1><p class=\"pp-note\">Printed " + esc(new Date().toLocaleDateString()) + ". Emergency: 911. Keep a copy in each go bag.</p>";
     if (p.address) html += "<p><b>Home:</b> " + esc(p.address) + "</p>";
@@ -883,7 +905,7 @@
     html += '<p class="pp-note">Gas: shut off only if you smell gas or hear hissing (quarter turn, crosswise to the pipe). Radio: KFI 640 AM, KNX 1070 AM. Text, do not call.</p>';
     pp.innerHTML = html;
   }
-  window.addEventListener("beforeprint", function () { if (!document.getElementById("printPlan").innerHTML) buildPrint(); });
+  window.addEventListener("beforeprint", function () { if (printHook) printHook(); else if (!document.getElementById("printPlan").innerHTML || document.getElementById("printPlan").className !== "printplan") buildPrint(); });
 
   // ------------------------------------------------------------ kits
   function household() {
@@ -944,7 +966,7 @@
     var sel = Math.min(prefs.kid || 0, Math.max(0, kids.length - 1));
     var html = "<h1>Kids</h1><p class=\"intro\">" + esc(SEC.kids.intro) + "</p>" + KIDS_SVG +
       C.KIDS.story.map(function (s) { return '<section class="card kidstory"><h2>' + esc(s.h) + "</h2><p>" + md(s.p) + "</p></section>"; }).join("") +
-      '<section class="card" id="a-breathe"><h2>Breathing square</h2><p>Follow the dot around the square. Breathe in for 4, hold for 4, breathe out for 4, hold for 4.</p><div class="breathe"><div class="bsq" id="bsq"><div class="bdot"></div></div><div class="bphase" id="bph">Ready?</div><div class="bcount num" id="bct">4</div><button class="btn primary big" type="button" id="bGo">Start</button></div></section>' +
+      '<section class="card" id="a-breathe"><h2>Breathing square</h2><p>Follow the dot around the square. Breathe in for 4, hold for 4, breathe out for 4, hold for 4.</p><div id="kBreathe"></div></section>' +
       '<section class="card" id="a-help"><h2>Help me card</h2>';
     if (!plan.members.length) html += '<p>Add your family in <a href="#plan">Our plan</a> (mark children as Child) and a Help me card will appear here, with names and phone numbers a helper can call.</p>';
     else {
@@ -962,20 +984,35 @@
     html += "</section>";
     view.innerHTML = html;
     $$("#kidSel button").forEach(function (b) { b.addEventListener("click", function () { prefs.kid = +b.dataset.k; savePrefs(); kidsPage("help"); }); });
-    // box breathing
+    mountBreathing($("#kBreathe"));
+    if (sub) { var t = document.getElementById("a-" + sub); if (t) setTimeout(function () { t.scrollIntoView({ block: "start" }); window.scrollBy(0, -64); }, 0); }
+  }
+
+  // Box breathing square (Kids and the adult Calm kit share it).
+  function mountBreathing(el) {
+    el.innerHTML = '<div class="breathe"><div class="bsq"><div class="bdot"></div></div><div class="bphase" aria-live="polite">Ready?</div><div class="bcount num">4</div><button class="btn primary big" type="button">Start</button></div>';
+    var sq = $(".bsq", el), ph = $(".bphase", el), ct = $(".bcount", el), go = $("button", el);
     var bI = 0, run = false, sec = 0;
     var PH = ["Breathe in", "Hold", "Breathe out", "Hold"];
-    function stopB() { clearInterval(bI); run = false; var q = $("#bsq"); if (q) q.classList.remove("run"); var g = $("#bGo"); if (g) g.textContent = "Start"; }
-    function showB() { $("#bph").textContent = PH[Math.floor(sec / 4) % 4]; $("#bct").textContent = (sec % 4) + 1; }
-    $("#bGo").addEventListener("click", function () {
+    function stopB() { clearInterval(bI); run = false; sq.classList.remove("run"); go.textContent = "Start"; }
+    function showB() { ph.textContent = PH[Math.floor(sec / 4) % 4]; ct.textContent = (sec % 4) + 1; }
+    go.addEventListener("click", function () {
       if (run) return stopB();
-      run = true; sec = 0; var q = $("#bsq"); q.classList.remove("run"); void q.offsetWidth; q.classList.add("run");
-      $("#bGo").textContent = "Stop"; showB();
+      run = true; sec = 0; sq.classList.remove("run"); void sq.offsetWidth; sq.classList.add("run");
+      go.textContent = "Stop"; showB();
       bI = setInterval(function () { sec++; showB(); }, 1000);
     });
     onLeave(stopB);
-    if (sub) { var t = document.getElementById("a-" + sub); if (t) setTimeout(function () { t.scrollIntoView({ block: "start" }); window.scrollBy(0, -64); }, 0); }
   }
+
+  // ------------------------------------------------------------ extras (extras.js)
+  var X = window.ReadyExtras ? window.ReadyExtras({
+    C: C, L: L, view: view, esc: esc, md: md, $: $, $$: $$, toast: toast, load: load, store: store,
+    download: download, copyText: copyText, renderBlocks: renderBlocks, mountEmbeds: mountEmbeds, onLeave: onLeave,
+    getPlan: function () { return plan; }, household: household, today: today, telHref: telHref, vibrate: vibrate, beep: beep,
+    keepAwake: keepAwake, mountBreathing: mountBreathing, printEl: document.getElementById("printPlan"),
+    setPrint: function (fn) { printHook = fn; },
+  }) : null;
 
   route();
 })();
