@@ -20,4 +20,5 @@ test("the copy pins its base path, links back to the hub and leaves offline to t
   assert.ok(!html.includes('rel="manifest"'));
   assert.ok(fs.readFileSync(path.join(sync.DEST, "js/app.js"), "utf8").includes("if (false) {"));
   assert.ok(!fs.readFileSync(path.join(sync.DEST, "css/app.css"), "utf8").includes("../fonts/"));
+  assert.ok(!html.includes('"./fonts/'), "fonts must come from /fonts/ (the copy has no fonts folder)");
 });

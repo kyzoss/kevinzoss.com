@@ -20,6 +20,8 @@ function transform(rel, text) {
       .replace(/\n\s*<!-- Served from the always-on Vercel host[^>]*-->/, "")
       .replace(/\n\s*<link rel="manifest"[^>]*>/, "")
       .replace(/\n\s*<link rel="apple-touch-icon"[^>]*>/, "")
+      // Fonts are shared with the rest of the site at /fonts/.
+      .replace(/href="\.\/fonts\//g, 'href="/fonts/')
       .replace(/<body([^>]*)>/, '<body$1>\n  <a href="/play/" class="kz-back" style="position:fixed;left:10px;top:max(8px,env(safe-area-inset-top));z-index:50;font:500 13px Jost,system-ui,sans-serif;color:#2F4B35;background:rgba(251,248,242,.92);border:1px solid rgba(74,56,36,.14);border-radius:999px;padding:8px 12px;text-decoration:none">&lsaquo; Games</a>');
   }
   if (rel === "css/app.css") return text.replace(/url\('\.\.\/fonts\//g, "url('/fonts/");
