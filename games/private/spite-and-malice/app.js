@@ -160,6 +160,9 @@
     if (res.completed) t += ', pile complete';
     addLog(t, 'me');
     if (res.redrew) { msg = 'Hand empty: you drew ' + res.redrew + ' new cards.'; addLog('You drew ' + res.redrew + ' new cards', 'me'); }
+    // A play that turns up a hidden card (the next stock card, or a fresh hand)
+    // can not be taken back, or undo would let you peek and choose again.
+    if (src === 'stock' || res.redrew) undo = [];
     if (res.won) { finish(); return; }
     if (res.turnEnded) { undo = []; afterTurnChange(); return; }
     saveGame(); render();
@@ -325,7 +328,7 @@
     '<h3>Running out of cards</h3><ul><li>When the draw pile is empty, completed build piles are shuffled to make a new draw pile.</li>' +
     '<li>If no cards can be drawn and a player has no hand and no legal play, their turn is skipped.</li></ul>' +
     '<h3>Controls</h3><ul><li>Tap a card (hand, stock or the top of one of your discard piles), then tap a glowing build pile to play it. With a hand card selected, tap one of your own discard piles to discard and end your turn.</li>' +
-    '<li><b>Undo play</b> takes back your plays this turn. It cannot be used after you discard. Tapping a selected card again cancels the selection.</li>' +
+    '<li><b>Undo play</b> takes back your plays this turn. It cannot be used after you discard, after you play from your stock (that turns up a new stock card), or after your hand is refilled. Tapping a selected card again cancels the selection.</li>' +
     '<li>Keys: 1-5 pick a hand card, 0 stock, Q W E R your discard piles, A S D F build piles, U undo.</li></ul>' +
     '<h3>House rules and simplifications</h3><ul>' +
     '<li>A wild card placed in a pile is labelled with the number it stands for. Wilds are never moved once placed.</li>' +

@@ -481,7 +481,8 @@
     var rows = "";
     rows += "<tr><td>Hand points</td><td>" + st.scores[0] + "</td><td>" + st.scores[1] + "</td></tr>";
     rows += "<tr><td>Game bonus</td><td>" + (f.winner === 0 ? f.gameBonus : 0) + "</td><td>" + (f.winner === 1 ? f.gameBonus : 0) + "</td></tr>";
-    rows += "<tr><td>Box bonus (" + st.boxes[0] + " / " + st.boxes[1] + ")</td><td>" + f.boxBonus[0] + "</td><td>" + f.boxBonus[1] + "</td></tr>";
+    rows += "<tr><td>Hands won</td><td>" + st.boxes[0] + "</td><td>" + st.boxes[1] + "</td></tr>";
+    rows += "<tr><td>Box bonus (" + L.BOX_BONUS + " a hand)</td><td>" + f.boxBonus[0] + "</td><td>" + f.boxBonus[1] + "</td></tr>";
     rows += "<tr><th>Total</th><th>" + f.totals[0] + "</th><th>" + f.totals[1] + "</th></tr>";
     modal.dataset.lock = "1";
     openModal("<h2>" + (f.winner === 0 ? "You win" : "Computer wins") + "</h2><table><tr><th></th><th>You</th><th>Computer</th></tr>" + rows + "</table><p>Record: " + tally.w + " won, " + tally.l + ' lost.</p><div class="row"><button type="button" class="btn primary wide" id="m-again">Play again</button><button type="button" class="btn wide" id="m-x">Close</button></div>');

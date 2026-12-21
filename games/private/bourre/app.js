@@ -253,7 +253,7 @@
     var h = st.hands[HUMAN], trick = st.trick;
     if (!trick.length) return st.trickNo === 0 && h.some(function (c) { return c[1] === st.trump; }) ? "First lead must be a trump." : "You lead. Play any card.";
     var led = trick[0].card[1];
-    if (h.some(function (c) { return c[1] === led; })) return "Follow suit and play higher than the best " + SUIT_NAME[led].toLowerCase() + " if you can.";
+    if (h.some(function (c) { return c[1] === led; })) return "Follow suit, and play higher than the highest " + SUIT_NAME[led].toLowerCase().replace(/s$/, "") + " in the trick if you can.";
     if (h.some(function (c) { return c[1] === st.trump; })) return trick.some(function (x) { return x.card[1] === st.trump; }) ? "You are out of " + SUIT_NAME[led].toLowerCase() + ": trump, and overtrump if you can." : "You are out of " + SUIT_NAME[led].toLowerCase() + ": you must trump.";
     return "No " + SUIT_NAME[led].toLowerCase() + " and no trump: play anything.";
   }
@@ -279,7 +279,7 @@
       if (st.turn === HUMAN) html = '<div class="msg"><b>Your play.</b> Tap a card.</div><div class="small">' + ruleHint(st) + "</div>";
       else html = '<div class="msg">' + nm(st.turn) + " plays&hellip;</div>";
     } else if (st.phase === "trickdone") {
-      html = '<div class="msg">' + nm(st.lastWinner) + " wins trick " + (st.trickNo + 1) + ", worth <b>" + st.trickValues[st.trickNo] + "</b>.</div>";
+      html = '<div class="msg">' + nm(st.lastWinner) + (st.lastWinner === HUMAN ? " win" : " wins") + " trick " + (st.trickNo + 1) + ", worth <b>" + st.trickValues[st.trickNo] + "</b>.</div>";
     } else if (st.phase === "handdone") {
       html = handSummary(st);
       if (st.result.penalties.some(function (x) { return x.p === HUMAN; })) el.style.borderColor = "#D9663A";
@@ -330,7 +330,7 @@
       '<label class="opt"><input type="checkbox" id="o-ace"' + (opts.aceForced ? " checked" : "") + '> Ace of trump must stay in</label>' +
       '<label class="opt"><input type="checkbox" id="o-raise"' + (opts.raise ? " checked" : "") + "> Ante rises every " + L.RAISE_EVERY + " hands</label>" +
       '<p class="small" style="color:#7B7064">Starting stack 100 chips each. Options apply when you start a new game.</p>' +
-      '<div class="row"><button class="btn primary" type="button" data-act="newgame">New game</button><button class="btn" type="button" data-act="close">Close</button></div>' +
+      '<div class="row"><button class="btn primary" type="button" data-act="newgame-confirm">New game</button><button class="btn" type="button" data-act="close">Close</button></div>' +
       '<div class="row"><button class="btn warn" type="button" data-act="resettally">Reset chips-won tally</button></div>';
   }
   function showGameOver() {
@@ -361,6 +361,12 @@
     }
     else if (a === "close") closeModal();
     else if (a === "newgame") { readOpts(); newGame(); }
+    else if (a === "newgame-confirm") {
+      // from the menu: a game in progress needs a second tap before it is abandoned
+      var g = G && G.st;
+      if (!g || g.phase === "gameover" || (g.handNo === 1 && g.phase === "declare")) { readOpts(); newGame(); }
+      else { t.textContent = "Tap again to abandon this game"; t.setAttribute("data-act", "newgame"); }
+    }
     else if (a === "resume") { var o = readJSON(SAVE_KEY); if (validSave(o)) resumeGame(o); else newGame(); }
     else if (a === "resettally") { tally = { net: 0, games: 0, wins: 0 }; saveTally(); openModal(menuHtml()); render(); }
   });
@@ -375,8 +381,14 @@
   }
   $("btn-rules").addEventListener("click", function () { openModal(rulesHtml()); });
   $("btn-menu").addEventListener("click", function () { openModal(menuHtml()); });
-  $("modal").addEventListener("click", function (e) { if (e.target === $("modal")) closeModal(); });
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("modal").hidden) closeModal(); });
+  // Dismissing the welcome back prompt (backdrop or Escape) resumes the saved game,
+  // so the computer players are never left waiting with no timer running.
+  function dismissModal() {
+    if ($("sheet").querySelector('[data-act="resume"]')) { var o = readJSON(SAVE_KEY); if (validSave(o)) { resumeGame(o); return; } }
+    closeModal();
+  }
+  $("modal").addEventListener("click", function (e) { if (e.target === $("modal")) dismissModal(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("modal").hidden) dismissModal(); });
 
   // ------------------------------------------------------------ boot
   var saved = readJSON(SAVE_KEY);

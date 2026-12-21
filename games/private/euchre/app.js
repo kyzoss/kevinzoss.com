@@ -216,7 +216,7 @@
     }
     if (st.phase === "bid2") {
       c.innerHTML = '<div class="upwrap"><div class="card back ghost" style="--cw:72px"></div><div class="cap">' +
-        SUIT_NAME[st.turnedDown] + " (" + cardName(st.upcard) + ") was turned down. Name another suit or pass." + "</div></div>";
+        SUIT_NAME[st.turnedDown] + " (" + cardName(st.upcard) + ") was turned down. " + (st.opts.stick && st.turn === st.dealer ? "The dealer must name another suit." : "Name another suit or pass.") + "</div></div>";
       return;
     }
     var cards = st.trick, note = "";

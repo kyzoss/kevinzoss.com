@@ -339,7 +339,9 @@
   function explainIllegal(st, c) {
     if (st.trick.length) {
       var led = st.trick[0].card[1];
-      if (c[1] !== led) return "You must follow " + SUIT_ONE[led] + ".";
+      var canFollow = st.hands[HUMAN].some(function (x) { return x[1] === led; });
+      if (canFollow && c[1] !== led) return "You must follow " + SUIT_ONE[led] + ".";
+      if (st.trickNo === 0 && L.isPointCard(c)) return "No hearts or Queen of spades on the first trick.";
       return "That card is not allowed.";
     }
     if (st.trickNo === 0) return "Lead the 2 of clubs.";

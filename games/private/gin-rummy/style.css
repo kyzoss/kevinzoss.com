@@ -31,6 +31,7 @@ svg.pip { width: 1em; height: 1em; fill: currentColor; display: inline-block; ve
 /* header */
 .top { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .top h1 { font-family: var(--display); font-weight: 400; font-size: 20px; letter-spacing: .14em; text-transform: uppercase; margin: 0; flex: 1; text-align: center; }
+@media (max-width: 380px) { .top h1 { font-size: 17px; letter-spacing: .1em; white-space: nowrap; } }
 .back { color: var(--muted); text-decoration: none; font-size: 14px; padding: 12px 6px 12px 0; min-width: 64px; }
 .back:hover { color: var(--ink); }
 .tools { display: flex; gap: 6px; min-width: 64px; justify-content: flex-end; }

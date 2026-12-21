@@ -361,3 +361,18 @@ test("page contract: base href, no em dash, relative assets", () => {
   }
   assert.ok(!fs.readFileSync(__filename, "utf8").includes(EM));
 });
+
+test("when every opponent busts, the pot left over goes to the winner (no chips vanish)", () => {
+  const st = L.newGame(7, { opponents: 2, start: 10, raise: false });
+  const total = L.totalChips(st);
+  // opponents cannot cover the next ante; something is still sitting in the pot
+  st.chips[1] = 0; st.chips[2] = 0;
+  st.chips[0] = total - 5; st.pot = 5;
+  st.phase = "handdone";
+  L.nextHand(st);
+  assert.equal(st.phase, "gameover");
+  assert.equal(st.winner, 0);
+  assert.equal(st.pot, 0);
+  assert.equal(st.chips[0], total);
+  assert.equal(L.totalChips(st), total);
+});

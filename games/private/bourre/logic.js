@@ -46,6 +46,11 @@
     });
   }
 
+  // Verb agreement for log lines: "You fold" but "Rosalie folds".
+  function vb(p, you, other) { return NAMES[p] + " " + (p === 0 ? you : other); }
+  var SUIT_WORD = { S: "spades", H: "hearts", D: "diamonds", C: "clubs" };
+  function cardWord(c) { return ({ T: "10", J: "jack", Q: "queen", K: "king", A: "ace" }[c[0]] || c[0]) + " of " + SUIT_WORD[c[1]]; }
+
   function log(st, msg) {
     st.log.push(msg);
     if (st.log.length > 80) st.log.shift();
@@ -103,7 +108,12 @@
     var others = 0;
     for (var p = 1; p < st.n; p++) if (!st.bust[p]) others++;
     if (st.bust[0]) { st.phase = "gameover"; st.winner = -1; return true; }
-    if (others === 0) { st.phase = "gameover"; st.winner = 0; return true; }
+    if (others === 0) {
+      st.phase = "gameover"; st.winner = 0;
+      // whatever is left in the pot (antes, carried bourre penalties) is the winner's
+      if (st.pot > 0) { st.chips[0] += st.pot; st.pot = 0; }
+      return true;
+    }
     return false;
   }
 
@@ -146,7 +156,7 @@
     for (var q = 0; q < st.n; q++) sortHand(st.hands[q], st.trump);
     st.phase = "declare";
     st.turn = first;
-    log(st, "Hand " + st.handNo + ": pot " + st.pot + ". Trump is " + st.trump + " (turned " + st.upcard + "). " + NAMES[st.dealer] + " deals.");
+    log(st, "Hand " + st.handNo + ": pot " + st.pot + ". Trump is " + SUIT_WORD[st.trump] + " (turned the " + cardWord(st.upcard) + "). " + vb(st.dealer, "deal.", "deals."));
   }
 
   function nextHand(st) {
@@ -171,7 +181,7 @@
     st.pot = 0;
     st.result = { kind: "solo", winner: p, amount: amt, penalties: [], won: wonZeros(st) };
     st.result.won[p] = amt;
-    log(st, NAMES[p] + " " + why + " and takes the pot of " + amt + ".");
+    log(st, vb(p, why[0], why[1]) + " and " + (p === 0 ? "take" : "takes") + " the pot of " + amt + ".");
     st.phase = "handdone";
   }
   function wonZeros(st) { var a = []; for (var i = 0; i < st.n; i++) a.push(0); return a; }
@@ -182,7 +192,7 @@
     if (cur === dealer) {
       // dealer just declared
       var list = inList(st);
-      if (list.length === 1) { soloWin(st, list[0], "is the only one in"); return; }
+      if (list.length === 1) { soloWin(st, list[0], ["are the only one in", "is the only one in"]); return; }
       startDraw(st);
       return;
     }
@@ -190,8 +200,8 @@
     st.turn = nxt;
     if (nxt === dealer && inList(st).length === 0) {
       st.decl[dealer] = "in";
-      log(st, NAMES[dealer] + " is left as the only player.");
-      soloWin(st, dealer, "wins by default");
+      log(st, vb(dealer, "are", "is") + " left as the only player.");
+      soloWin(st, dealer, ["win by default", "wins by default"]);
     }
   }
 
@@ -201,7 +211,7 @@
     if (choice !== "in" && choice !== "out") return false;
     if (choice === "out" && mustStay(st, p)) return false;
     st.decl[p] = choice;
-    log(st, NAMES[p] + (choice === "in" ? " is IN" : " folds") + (choice === "in" && mustStay(st, p) ? " (holds the ace of trump)" : "") + ".");
+    log(st, (choice === "in" ? vb(p, "are IN", "is IN") : vb(p, "fold", "folds")) + (choice === "in" && mustStay(st, p) ? " (" + (p === 0 ? "hold" : "holds") + " the ace of trump)" : "") + ".");
     afterDeclare(st);
     return true;
   }
@@ -228,7 +238,7 @@
     for (var j = 0; j < cards.length; j++) h.splice(h.indexOf(cards[j]), 1);
     for (var k = 0; k < cards.length; k++) h.push(st.deck.pop());
     sortHand(h, st.trump);
-    log(st, NAMES[p] + (cards.length ? " draws " + cards.length : " stands pat") + ".");
+    log(st, (cards.length ? vb(p, "draw ", "draws ") + cards.length : vb(p, "stand pat", "stands pat")) + ".");
     // next in order
     var list = inList(st);
     var idx = -1, seat = nextIn(st, st.dealer), order = [];
@@ -246,7 +256,7 @@
     st.trickNo = 0;
     st.leader = nextIn(st, st.dealer);
     st.turn = st.leader;
-    log(st, "Play begins. " + NAMES[st.leader] + " leads. Tricks are worth " + st.trickValues.join(", ") + ".");
+    log(st, "Play begins. " + vb(st.leader, "lead.", "leads.") + " Tricks are worth " + st.trickValues.join(", ") + ".");
   }
 
   function beats(a, b, trump, led) {
@@ -308,7 +318,7 @@
       var w = winningPlay(st, st.trick);
       st.lastWinner = w.p;
       st.phase = "trickdone";
-      log(st, NAMES[w.p] + " takes trick " + (st.trickNo + 1) + " (worth " + st.trickValues[st.trickNo] + ").");
+      log(st, vb(w.p, "take", "takes") + " trick " + (st.trickNo + 1) + " (worth " + st.trickValues[st.trickNo] + ").");
     } else {
       st.turn = nextIn(st, p);
     }
@@ -344,7 +354,7 @@
       var wentBust = pay < owe;
       if (wentBust) st.bust[p] = true;
       pen.push({ p: p, owed: owe, paid: pay, bust: wentBust });
-      log(st, NAMES[p] + " is bourre and puts " + pay + " into the next pot" + (wentBust ? " (cannot cover it, bust)" : "") + ".");
+      log(st, vb(p, "are bourre and put ", "is bourre and puts ") + pay + " into the next pot" + (wentBust ? " (cannot cover it, bust)" : "") + ".");
     }
     st.result = { kind: "played", winner: -1, amount: 0, penalties: pen, won: won };
     st.phase = "handdone";

@@ -131,7 +131,7 @@
     const mine = G.cur === 0 && G.phase !== 'roundover';
     const moves = humanMoves();
     let tt;
-    if (G.phase === 'roundover') tt = 'Round over';
+    if (G.phase === 'roundover') tt = G.over ? 'Round over' : 'Round over: tap the draw pile for the next round';
     else if (G.phase === 'unowin') tt = 'Tap UNO now!';
     else if (G.phase === 'challenge') tt = G.cur === 0 ? 'Challenge the Wild Draw Four?' : G.players[G.cur].name + ' is deciding...';
     else if (mine && G.phase === 'drawn') tt = 'Play the drawn card, or keep it and pass';
@@ -148,7 +148,8 @@
     // actions
     const dp = $('drawPile');
     const canDraw = mine && G.phase === 'play';
-    dp.disabled = !canDraw;
+    // after the round-over dialog is closed, the draw pile reopens it (next round or a new game)
+    dp.disabled = !canDraw && G.phase !== 'roundover';
     dp.classList.toggle('hint', canDraw && moves.length === 0);
     dp.setAttribute('aria-label', 'Draw pile, ' + G.draw.length + ' cards' + (canDraw ? '. Tap to draw' : ''));
     const uno = $('btnUno');
@@ -274,7 +275,10 @@
     else swap({});
   }
 
-  function onDraw() { if (G && G.cur === 0 && G.phase === 'play' && !busy && !modalOpen) apply(L.draw(G, 0)); }
+  function onDraw() {
+    if (G && G.phase === 'roundover' && !modalOpen) { showRoundOver(); return; }
+    if (G && G.cur === 0 && G.phase === 'play' && !busy && !modalOpen) apply(L.draw(G, 0));
+  }
   function onPass() { if (G && G.cur === 0 && G.phase === 'drawn' && !modalOpen) apply(L.pass(G, 0)); }
   function onUno() {
     if (!G || modalOpen) return;

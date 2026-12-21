@@ -322,6 +322,7 @@
   // --------------------------------------------------------------- modals
 
   function openModal(html) {
+    ui.onClose = null;
     $("sheet").innerHTML = html;
     $("modal").hidden = false;
     ui.modal = true;
@@ -329,7 +330,13 @@
     if (b) b.focus({ preventScroll: true });
     $("sheet").scrollTop = 0;
   }
-  function closeModal() { $("modal").hidden = true; ui.modal = null; }
+  // A modal can carry an action to run however it is dismissed (button, backdrop
+  // or Escape), so the resume prompt can never leave a saved game frozen.
+  function closeModal() {
+    $("modal").hidden = true; ui.modal = null;
+    var f = ui.onClose; ui.onClose = null;
+    if (f) f();
+  }
   $("modal").addEventListener("click", function (e) { if (e.target === $("modal")) closeModal(); });
 
   function showRules() {
@@ -391,8 +398,9 @@
     openModal(
       '<h2 id="modal-title">Welcome back</h2><p>You have a game in progress (' + saved.scores[0] + " to " + saved.scores[1] + ", hand " + saved.round + ").</p>" +
       '<div class="row"><button class="btn primary" id="m-res" type="button">Resume</button><button class="btn" id="m-new" type="button">New game</button></div>');
-    $("m-res").onclick = function () { closeModal(); st = saved; afterAction(); };
-    $("m-new").onclick = function () { newGame(); };
+    ui.onClose = function () { st = saved; afterAction(); };
+    $("m-res").onclick = function () { closeModal(); };
+    $("m-new").onclick = function () { ui.onClose = null; newGame(); };
   }
 
   $("btn-rules").onclick = showRules;
