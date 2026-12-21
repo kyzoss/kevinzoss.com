@@ -53,6 +53,7 @@
     supermarket: { label: "Supermarket", pr: 10 },
     hardware: { label: "Hardware store", pr: 11 },
     fuel: { label: "Gas station", pr: 12 },
+    rest: { label: "Rest area", pr: 5 },
     ambulance: { label: "Ambulance station", pr: 3 },
     school: { label: "School", pr: 13 },
     library: { label: "Library", pr: 14 },
@@ -79,6 +80,7 @@
     hardware: { label: "Hardware store", kinds: ["hardware"] },
     aed: { label: "AED", kinds: ["aed"] },
     fuel: { label: "Gas station", kinds: ["fuel"] },
+    rest_area: { label: "Rest area", kinds: ["rest"] },
   };
 
   // ------------------------------------------------------------ coordinates
@@ -228,9 +230,11 @@
     norm(s).split(" ").forEach(function (t) { if (!t) return; var e = ABBR[t]; if (e) e.split(" ").forEach(function (x) { out.push(x); }); else out.push(t); });
     return out;
   }
-  var TYPE_RANK = { poi: 0, place: 1, street: 2 };
+  var TYPE_RANK = { poi: 0, place: 1, city: 1, route: 1, street: 2 };
   // entries: [{type: "street"|"place"|"poi", name, kind, x, y}] (x, y in data units)
-  function buildSearchIndex(data, streets) {
+  // extra: ready-made entries ({type: "city"|"route", name, kind, x, y, ...}),
+  // with optional `alt` words that also match (a state code, say).
+  function buildSearchIndex(data, streets, extra) {
     var idx = [];
     (data.places || []).forEach(function (p) { idx.push({ type: "place", name: p[1], kind: p[0], x: p[2], y: p[3] }); });
     (data.poi || []).forEach(function (p) {
@@ -238,9 +242,11 @@
       idx.push({ type: "poi", name: p[1], kind: p[0], x: p[2], y: p[3], poi: p });
     });
     (streets || []).forEach(function (s) { idx.push({ type: "street", name: s.name, kind: s.cls, x: s.x, y: s.y }); });
+    (extra || []).forEach(function (e) { idx.push(e); });
     idx.forEach(function (e) {
       e.toks = tokens(e.name);
       var k = KINDS[e.kind]; if (e.type === "poi" && k) e.toks = e.toks.concat(tokens(k.label));
+      if (e.alt) e.toks = e.toks.concat(tokens(e.alt));
       e.n = norm(e.name);
       e.tn = tokens(e.name).join(" ");
     });
@@ -271,6 +277,142 @@
     return out.slice(0, limit || 12).map(function (r) { return r.e; });
   }
 
+  // ------------------------------------------------------------ western US layer
+  // The western file (data/west.json) has its own origin and a coarser scale.
+  // codec() gives the same encode/decode helpers for any origin and scale.
+  function codec(origin, scale) {
+    var o0 = origin[0], o1 = origin[1];
+    function eLon(lon) { return Math.round((lon - o0) * scale); }
+    function eLat(lat) { return Math.round((lat - o1) * scale); }
+    function dLon(x) { return o0 + x / scale; }
+    function dLat(y) { return o1 + y / scale; }
+    return {
+      origin: [o0, o1], scale: scale, encLon: eLon, encLat: eLat, decLon: dLon, decLat: dLat,
+      encodeLine: function (pts) {
+        var out = [], px = 0, py = 0;
+        for (var i = 0; i < pts.length; i++) {
+          var x = eLon(pts[i][0]), y = eLat(pts[i][1]);
+          if (i > 0 && x === px && y === py) continue;
+          out.push(x - px, y - py); px = x; py = y;
+        }
+        return out;
+      },
+      decodeLine: function (arr, from) {
+        var out = [], x = 0, y = 0;
+        for (var i = from || 0; i + 1 < arr.length; i += 2) { x += arr[i]; y += arr[i + 1]; out.push([dLon(x), dLat(y)]); }
+        return out;
+      },
+    };
+  }
+  var WEST_ORIGIN = [-125, 31];
+  var WEST_SCALE = 1e4; // about 11 m, plenty for highways simplified at 150 m
+  var WEST_BOX = [-124.9, 31.0, -102.0, 49.05]; // lon0, lat0, lon1, lat1
+
+  // Viewer plane: Mercator scaled so that one unit is one metre at LAT0 (the
+  // South Bay), so the street layer keeps its true scale and shapes stay
+  // right as far north as Seattle. K is ground metres to plane units.
+  var DEG = Math.PI / 180;
+  var MERC = MX / DEG; // plane units per radian of Mercator y
+  var YM0 = Math.log(Math.tan(Math.PI / 4 + LAT0 * DEG / 2));
+  function planeX(lon) { return (lon - ORIGIN[0]) * MX; }
+  function planeY(lat) { return (Math.log(Math.tan(Math.PI / 4 + lat * DEG / 2)) - YM0) * MERC; }
+  function plane(lon, lat) { return [planeX(lon), planeY(lat)]; }
+  function unplane(x, y) { return [x / MX + ORIGIN[0], (2 * Math.atan(Math.exp(y / MERC + YM0)) - Math.PI / 2) / DEG]; }
+  function planeK(lat) { return Math.cos(LAT0 * DEG) / Math.cos(lat * DEG); }
+
+  // Census TIGER road names to short labels: "I- 5" -> "I-5",
+  // "US Hwy 395" -> "US 395", "State Rte 14" (CA) -> "CA 14".
+  var SUFFIX = { bus: "Bus", business: "Bus", "business lp": "Bus", "bus lp": "Bus", alt: "Alt", byp: "Byp", spr: "Spur", spur: "Spur", trk: "Truck", truck: "Truck", loop: "Loop", conn: "Conn" };
+  function suffixOf(rest) {
+    var r = String(rest || "").toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
+    if (!r) return "";
+    if (SUFFIX[r]) return " " + SUFFIX[r];
+    var w = r.split(" ");
+    for (var i = 0; i < w.length; i++) if (SUFFIX[w[i]]) return " " + SUFFIX[w[i]];
+    return ""; // a direction (N, E Bus...) or noise
+  }
+  function routeLabel(fullname, rttyp, st) {
+    var s = String(fullname || "").replace(/\u2014/g, "-").replace(/\s+/g, " ").trim();
+    if (!s) return "";
+    var m;
+    var dir = "^(?:[NSEW] |N[EW] |S[EW] )?";
+    if ((m = s.match(/^I-? ?(\d+)\s*(.*)$/i))) return "I-" + m[1] + suffixOf(m[2]);
+    if ((m = s.match(new RegExp(dir + "US (?:Hwy|Highway|Rte|Route|Rt)? ?(\\d+)([A-Z]?)\\b\\s*(.*)$", "i")))) return "US " + m[1] + m[2].toUpperCase() + suffixOf(m[3]);
+    if ((m = s.match(new RegExp(dir + "(?:State|St|SR) ?(Rte|Route|Rt|Hwy|Highway|Rd|Road|Loop|Spur)? ?(\\d+)([A-Z]?)\\b\\s*(.*)$", "i"))) && (m[1] || /^SR/i.test(s.replace(/^[NSEW]+ /, "")))) {
+      var kind = /loop/i.test(m[1] || "") ? " Loop" : /spur/i.test(m[1] || "") ? " Spur" : "";
+      return (st || "SR") + kind + " " + m[2] + m[3].toUpperCase() + (kind ? "" : suffixOf(m[4]));
+    }
+    if ((m = s.match(new RegExp(dir + "(?:Hwy|Highway) (\\d+)([A-Z]?)\\b\\s*(.*)$", "i")))) {
+      if (rttyp === "U") return "US " + m[1] + m[2].toUpperCase() + suffixOf(m[3]);
+      if (rttyp === "S" && st) return st + " " + m[1] + m[2].toUpperCase() + suffixOf(m[3]);
+      return "Hwy " + m[1] + m[2].toUpperCase();
+    }
+    if ((m = s.match(/^Co(?:unty)? (?:Hwy|Highway|Rd|Road|Rte|Route) ([A-Z]?-?\d+[A-Z]?)\b/i))) return "Co Rd " + m[1].replace("-", "").toUpperCase();
+    if ((m = s.match(/^(FM|RM) (\d+)\b/))) return m[1] + " " + m[2];
+    return s;
+  }
+  // Route classes, strongest first, for drawing order and search.
+  function routeRank(label) {
+    if (/^I-\d+$/.test(label)) return 0;
+    if (/^I-/.test(label)) return 2;
+    if (/^US \d+[A-Z]?$/.test(label)) return 1;
+    if (/^(US|[A-Z]{2}) /.test(label)) return 2;
+    return 3;
+  }
+
+  // Rough drive estimate from a straight-line distance in metres: roads wind,
+  // so 1.25 times the line, at an average 55 mph.
+  var ROAD_FACTOR = 1.25, DRIVE_MPH = 55;
+  function driveEstimate(m) {
+    var lineMi = m / 1609.344, roadMi = lineMi * ROAD_FACTOR, hours = roadMi / DRIVE_MPH;
+    var mins = Math.round(hours * 60 / 5) * 5, h = Math.floor(mins / 60), mm = mins % 60;
+    var t = mins < 5 ? "under 5 min" : h ? h + " h" + (mm ? " " + mm + " min" : "") : mm + " min";
+    return { lineMi: lineMi, roadMi: roadMi, hours: hours, text: "about " + Math.round(roadMi) + " mi by road, " + t + " at 55 mph" };
+  }
+
+  // Level of detail for a zoom (pixels per plane unit). The South Bay street
+  // layers take over inside their box from SB_DETAIL up; below that, the
+  // western layer draws everywhere.
+  var SB_DETAIL = 0.02;
+  var LOD_ROADS = { wi: 0, wp: 0.00035, ws: 0.0011, wc: 0.005 };
+  var LOD_PLACES = [0, 0.00045, 0.0013, 0.0035, 0.007]; // place class 0 (big cities) to 4 (small towns)
+  function lodFor(s) {
+    var roads = [];
+    ["wi", "wp", "ws", "wc"].forEach(function (k) { if (s >= LOD_ROADS[k]) roads.push(k); });
+    var cls = -1; for (var i = 0; i < LOD_PLACES.length; i++) if (s >= LOD_PLACES[i]) cls = i;
+    return { sb: s >= SB_DETAIL, roads: roads, placeClass: cls, shields: s >= 0.0005, coarse: s < 0.0025, borders: true };
+  }
+
+  // Name likeness for dedupe: share most of their meaningful words.
+  var STOP = { the: 1, of: 1, and: 1, at: 1, hospital: 1, medical: 1, center: 1, centre: 1, health: 1, regional: 1, campus: 1, community: 1, st: 1, saint: 1 };
+  function nameSimilar(a, b) {
+    var ta = norm(a).split(" ").filter(function (t) { return t && !STOP[t]; }), tb = norm(b).split(" ").filter(function (t) { return t && !STOP[t]; });
+    if (!ta.length || !tb.length) return norm(a) === norm(b) || !norm(a) || !norm(b);
+    var set = {}, hit = 0; ta.forEach(function (t) { set[t] = 1; });
+    tb.forEach(function (t) { if (set[t]) hit++; });
+    return hit / Math.min(ta.length, tb.length) >= 0.5;
+  }
+  // items: [{kind, name, lat, lon}]. Returns the extra items that are not the
+  // same place as one in base: same kind and either within `close` metres, or
+  // within `far` metres with a similar name.
+  function dedupeNear(base, extra, far, close) {
+    far = far || 600; close = close || 80;
+    var cell = 0.01, grid = {};
+    base.forEach(function (b) { var k = Math.floor(b.lat / cell) + ":" + Math.floor(b.lon / cell); (grid[k] || (grid[k] = [])).push(b); });
+    return extra.filter(function (e) {
+      var i0 = Math.floor(e.lat / cell), j0 = Math.floor(e.lon / cell);
+      for (var i = i0 - 1; i <= i0 + 1; i++) for (var j = j0 - 1; j <= j0 + 1; j++) {
+        var list = grid[i + ":" + j]; if (!list) continue;
+        for (var k = 0; k < list.length; k++) {
+          var b = list[k]; if (b.kind !== e.kind) continue;
+          var d = haversine(e.lat, e.lon, b.lat, b.lon);
+          if (d <= close || (d <= far && nameSimilar(e.name, b.name))) return false;
+        }
+      }
+      return true;
+    });
+  }
+
   // ------------------------------------------------------------ pins
   function cleanPins(v) {
     if (!Array.isArray(v)) return [];
@@ -287,5 +429,8 @@
     formatDist: formatDist, distBearing: distBearing, walkMinutes: walkMinutes, toDMS: toDMS, toDecimal: toDecimal,
     simplify: simplify, segDist: segDist, nearestLine: nearestLine, nearest: nearest,
     norm: norm, tokens: tokens, buildSearchIndex: buildSearchIndex, search: search, cleanPins: cleanPins,
+    codec: codec, WEST_ORIGIN: WEST_ORIGIN, WEST_SCALE: WEST_SCALE, WEST_BOX: WEST_BOX, planeX: planeX, planeY: planeY, plane: plane, unplane: unplane, planeK: planeK,
+    routeLabel: routeLabel, routeRank: routeRank, driveEstimate: driveEstimate, ROAD_FACTOR: ROAD_FACTOR, DRIVE_MPH: DRIVE_MPH,
+    SB_DETAIL: SB_DETAIL, LOD_ROADS: LOD_ROADS, LOD_PLACES: LOD_PLACES, lodFor: lodFor, nameSimilar: nameSimilar, dedupeNear: dedupeNear,
   };
 });

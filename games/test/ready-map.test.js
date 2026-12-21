@@ -9,7 +9,7 @@ const M = require("../private/ready/maplogic.js");
 const DIR = path.join(__dirname, "..", "private", "ready");
 const DATA = path.join(DIR, "data", "southbay.json");
 const DASH = String.fromCharCode(0x2014);
-const OWN = ["map.html", "map.js", "map.css", "maplogic.js", "data/southbay.json"];
+const OWN = ["map.html", "map.js", "map.css", "maplogic.js", "data/southbay.json", "data/west.json"];
 const BUILD = path.join(__dirname, "..", "scripts", "build-map-data.js");
 
 // ---------------------------------------------------------------- coordinates
@@ -220,7 +220,7 @@ test("map page contract: head, base, noindex, title, relative assets", () => {
 });
 
 test("no em dash, no web addresses, no external requests in map files", () => {
-  const files = OWN.map((f) => path.join(DIR, f)).concat([BUILD, __filename]);
+  const files = OWN.map((f) => path.join(DIR, f)).concat([BUILD, path.join(__dirname, "..", "scripts", "build-west-data.js"), __filename]);
   for (const f of files) {
     const s = fs.readFileSync(f, "utf8");
     assert.ok(!s.includes(DASH), "em dash in " + f);

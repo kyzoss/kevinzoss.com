@@ -69,6 +69,9 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
 .mline button { flex: none; min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg); font-weight: 600; font-size: 16px; }
 .mattr { position: absolute; left: 0; bottom: 0; z-index: 6; font-size: 12.5px; padding: 3px 8px; background: rgba(251,248,242,.88); color: var(--muted); border-top-right-radius: 8px; max-width: calc(100% - 4px); }
 :root[data-theme="night"] .mattr { background: rgba(0,0,0,.8); }
+/* "Loading western US..." pill */
+.mwest { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 7; font-size: 14px; font-weight: 600; padding: 6px 12px; border-radius: 999px; background: rgba(251,248,242,.94); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(0,0,0,.12); white-space: nowrap; max-width: calc(100% - 140px); overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+:root[data-theme="night"] .mwest { background: rgba(0,0,0,.9); box-shadow: none; }
 
 /* bottom toolbar */
 .mtools { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 6px 8px; padding-bottom: max(6px, env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }

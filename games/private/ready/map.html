@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="robots" content="noindex" />
 <meta name="theme-color" content="#F3EDE3" />
-<meta name="description" content="Offline map of the South Bay: hospitals, fire stations, water, shelters, your saved pins." />
+<meta name="description" content="Offline map: the South Bay in street detail and the western US with highways, towns, hospitals and rest areas. Your saved pins." />
 <title>Map</title>
 <script>
   // Night mode before first paint: the same saved choice as the Ready hub, else on from 8 pm to 6 am.
@@ -28,14 +28,14 @@
 </header>
 
 <div class="msearch">
-  <label class="sr" for="q">Search streets, places and services</label>
-  <input id="q" type="search" placeholder="Search a street, place, hospital..." autocomplete="off" enterkeyhint="search" />
+  <label class="sr" for="q">Search streets, towns, highways and services</label>
+  <input id="q" type="search" placeholder="Search a street, town, highway, hospital..." autocomplete="off" enterkeyhint="search" />
   <button class="qclear" id="qClear" type="button" aria-label="Clear search" hidden>&times;</button>
   <ul class="qres" id="qRes" role="listbox" hidden></ul>
 </div>
 
 <main class="mwrap" id="wrap">
-  <canvas id="map" aria-label="Map of the South Bay. Use the buttons below to find places." role="img"></canvas>
+  <canvas id="map" aria-label="Map of the South Bay and the western US. Use the buttons below to find places." role="img"></canvas>
   <div class="mstate" id="state">
     <p class="mstate-t">Loading the offline map...</p>
   </div>
@@ -49,6 +49,7 @@
     <span id="lineText"></span>
     <button type="button" id="lineClear">Clear line</button>
   </div>
+  <div class="mwest" id="westNote" role="status" aria-live="polite" hidden></div>
   <div class="mattr" id="attr">Map data from OpenStreetMap contributors, ODbL</div>
 </main>
 
