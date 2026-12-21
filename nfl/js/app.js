@@ -1,10 +1,10 @@
-import * as S from "./store.js?v=d7b0bb05";
-import * as SC from "./scoring.js?v=d7b0bb05";
-import { TEAMS, teamLogo, logoAttrs, teamColor, teamName } from "./teams.js?v=d7b0bb05";
-import { fetchWeek } from "./espn.js?v=d7b0bb05";
+import * as S from "./store.js?v=c5e7315f";
+import * as SC from "./scoring.js?v=c5e7315f";
+import { TEAMS, teamLogo, logoAttrs, teamColor, teamName } from "./teams.js?v=c5e7315f";
+import { fetchWeek } from "./espn.js?v=c5e7315f";
 import * as BR from "./browns.js?v=dev";
-import { fetchSpreads } from "./odds.js?v=d7b0bb05";
-import { esc, fmtKick, fmtDayHeading, dayKey, fmtRange, toast, openModal, closeModal, modalOpen, modalHead, icon } from "./ui.js?v=d7b0bb05";
+import { fetchSpreads } from "./odds.js?v=c5e7315f";
+import { esc, fmtKick, fmtDayHeading, dayKey, fmtRange, toast, openModal, closeModal, modalOpen, modalHead, icon } from "./ui.js?v=c5e7315f";
 
 const cfg = window.POOL_CONFIG;
 const app = document.getElementById("app");
@@ -283,25 +283,52 @@ async function refreshBrownStats(week) {
   // -- and the older must not land last and stand as the final box score.
   const seq = (brownSeq.get(week) || 0) + 1;
   brownSeq.set(week, seq);
-  let lines, shape;
+  let lines, shape, via;
   try {
-    ({ lines, shape } = await BR.fetchGameLines(game.espnId, cfg.sideBet?.team || "CLE"));
+    ({ lines, shape, via } = await BR.fetchGameLines(game.espnId, cfg.sideBet?.team || "CLE"));
     if (brownSeq.get(week) !== seq) return;
   } catch (e) {
     // Say what went wrong where the commissioner can see it, and let the next
     // chase (a minute on, or the next open) try again.
     brownShape.set(week, `the read failed: ${e.message || e}`);
     noteBrown(week, `read failed: ${e.message || e}`);
+    reportBrown(week, `read failed: ${e.message || e}`);
     render();
     throw e;
   }
-  if (!Object.keys(lines).length) { brownShape.set(week, shape); noteBrown(week, `ESPN sent nothing usable: ${shape}`); render(); return; }
-  noteBrown(week, `read ${Object.keys(lines).length} players${SC.isFinal(game) ? " after the final" : " live"}; saving`);
+  if (!Object.keys(lines).length) {
+    brownShape.set(week, shape); noteBrown(week, `ESPN sent nothing usable: ${shape}`);
+    reportBrown(week, `nothing usable: ${shape}`); render(); return;
+  }
+  noteBrown(week, `read ${Object.keys(lines).length} players via ${via}${SC.isFinal(game) ? " after the final" : " live"}; saving`);
   brownShape.delete(week);
   const final = SC.isFinal(game);
   const before = JSON.stringify(state.weeks?.[week]?.brownStats || {});
   if (before === JSON.stringify(lines) && (!final || state.weeks?.[week]?.brownFinal)) return;   // nothing moved
-  S.update((d) => { const wk = S.ensureWeek(d, week); wk.brownStats = lines; if (final) wk.brownFinal = true; });
+  S.update((d) => {
+    const wk = S.ensureWeek(d, week);
+    wk.brownStats = lines;
+    if (final) wk.brownFinal = true;
+    wk.brownTry = { at: Date.now(), what: `read ${Object.keys(lines).length} players via ${via}`, device: deviceTag() };
+  });
+}
+
+/**
+ * Put a failed box-score read on the board itself, so whoever looks at the
+ * Sheet can see which phone tried, when, and what it got -- weeks 13 and 15
+ * failed on phones that told nobody why. Once per reason per ten minutes, so a
+ * phone retrying every minute does not save every minute.
+ */
+function reportBrown(week, what) {
+  const prev = S.getState().weeks?.[week]?.brownTry;
+  if (prev && prev.what === what && Date.now() - (prev.at || 0) < 600_000) return;
+  S.update((d) => { S.ensureWeek(d, week).brownTry = { at: Date.now(), what: String(what).slice(0, 200), device: deviceTag() }; }, { silent: true });
+}
+function deviceTag() {
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+  const kind = /iPhone|iPad/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : /Mac/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : "other";
+  const app = globalThis.matchMedia?.("(display-mode: standalone)")?.matches || globalThis.navigator?.standalone ? "home screen" : "browser";
+  return `${me() || "?"} · ${kind} ${app}`;
 }
 
 /**
@@ -896,7 +923,7 @@ function renderBrown(state, week) {
       <button class="lmsrow__pick" data-action="brown-open" ${canEdit ? "" : "disabled"}>
         <div><div class="lmsrow__team">${who ? esc(nameOfPlayer(who)) : esc(p.name)}</div>
         <div class="lmsrow__sub">${who
-          ? (pts != null ? `${fmtPts(pts)} point${pts === 1 ? "" : "s"}${live ? " · live" : ""}` : locked ? "playing" : "locked in")
+          ? (pts != null ? `${fmtPts(pts)} point${pts === 1 ? "" : "s"}${live ? " · live" : ""}` : done ? "box score coming" : locked ? "playing" : "locked in")
           : bye ? "Bye week" : (canEdit ? "Tap to choose" : "No pick")}</div></div>
       </button>
       <div style="display:grid;gap:4px;justify-items:end">${won ? `<span class="badge badge--money">${SC.money(won)}</span>` : row?.leaders?.includes(p.id) ? `<span class="badge badge--win">${row.settled ? "Best" : "Leading"}</span>` : ""}</div>

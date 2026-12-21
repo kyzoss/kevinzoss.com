@@ -132,6 +132,13 @@ if echo "$out" | grep -q "card says            : Missing: week 1 (last try .*rea
   line "commissioner sees and fixes a miss" "PASS"
 else line "commissioner sees and fixes a miss" "FAIL — $(echo "$out" | tr '\n' ' ')"; fails=$((fails+1)); fi
 
+out=$(timeout 150 node $SP/brown-site.mjs 2>&1)
+if echo "$out" | grep -q "site up, ESPN down  : 5 players on the board | read 5 players via this site" \
+  && echo "$out" | grep -q "both down           : 0 players on the board | read failed: site 502; ESPN" \
+  && echo "$out" | grep -q "page errors: none"; then
+  line "box score via the site; misses reported" "PASS"
+else line "box score via the site; misses reported" "FAIL — $(echo "$out" | tr '\n' ' ')"; fails=$((fails+1)); fi
+
 out=$(timeout 115 node $SP/brown-reread.mjs 2>&1)
 if echo "$out" | grep -q "box score read         : yes (2)" \
   && echo "$out" | grep -q "winner                 : WINNER KZ Kevin Quinshon Judkins · 23 pts" \

@@ -50,6 +50,9 @@ pool. It exits non-zero on any failure, so it can gate a push.
                     it, puts it on the board and names the winner
     brown-missing   a box score no phone could read: the commissioner's card on
                     the Browns tab names the week and why, and one tap reads it
+    brown-site      the box score comes from the app's own site (api/brown.js)
+                    when ESPN is unreachable from the phone, and a read that
+                    fails everywhere writes its reason to the board (brownTry)
     brown-reread    a box score read mid-game is replaced by the final one the
                     moment the game ends (a last-drive TD used to never count)
     rowmenu         the commissioner's pencil opens line / score / remove, and a

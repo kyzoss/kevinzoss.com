@@ -201,6 +201,7 @@ function mergeClaimed_(stored, incoming, owned) {
     for (k in b) {
       if (special[k]) continue;
       if (claim[wk + '.' + k] || !(k in a)) w[k] = b[k];
+      else if (k === 'brownTry' && b[k] && (b[k].at || 0) > ((a[k] || {}).at || 0)) w[k] = b[k];   // the latest report
       else if (typeof a[k] === 'number' && typeof b[k] === 'number') w[k] = Math.max(a[k], b[k]);
     }
     var dropped = {}, list = [];
