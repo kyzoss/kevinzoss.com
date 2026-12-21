@@ -136,7 +136,7 @@
       for (i = 0; i < 6; i++) {
         n = P[i]; x = x0 + i * (colW + gap); cx = x + colW / 2;
         lay.zones.push(z("lay:" + n, "lay", n, x, yLay, colW, hLay, [{ t: "LAY " + n, s: 12, dy: hLay / 2 + 4.5 }], { thin: true }));
-        lay.zones.push(z("place:" + n, "place", n, x, yNum, colW, hNum, [{ t: NUM_WORD[n], s: n === 6 || n === 9 ? 26 : 40, dy: hNum * 0.52 + 10 }], { number: true }));
+        lay.zones.push(z("place:" + n, "place", n, x, yNum, colW, hNum, [{ t: NUM_WORD[n], s: n === 6 || n === 9 ? 26 : 40, dy: hNum * 0.52 + 10 }], { numbox: true }));
         lay.zones.push(z("buy:" + n, "buy", n, x, yBuy, colW, hBuy, [{ t: "BUY", s: 11, dy: hBuy / 2 + 4 }], { thin: true }));
         lay.pos["place:" + n] = { x: cx, y: yNum + hNum - 18 };
         lay.pos["come:" + n] = { x: cx - colW * 0.22, y: yNum + 34 };
@@ -165,7 +165,7 @@
       lay.zones.push(z("pass", "pass", null, 44, 60, 740, 496, [], { lpath: { x0: 44, y0: 60, vw: 54, y1: 556, bh: 54, x2: 784 }, band: true }));
       lay.zones.push(z("dontpass", "dontpass", null, 98, 60, 686, 442, [], { lpath: { x0: 98, y0: 60, vw: 38, y1: 502, bh: 38, x2: 784 }, band: true }));
       lay.zones.push(z("passodds", "passodds", null, 648, 502, 136, 54, [{ t: "ODDS", s: 11, dy: 14, lx: -42 }], { odds: true }));
-      lay.zones.push(z("dpodds", "dpodds", null, 648, 464, 136, 38, [{ t: "LAY ODDS", s: 9, dy: 12, lx: -36 }], { odds: true }));
+      lay.zones.push(z("dpodds", "dpodds", null, 648, 464, 136, 38, [{ t: "LAY ODDS", s: 9, dy: 12, lx: -24 }], { odds: true }));
       lay.labels.push({ t: "PASS LINE", x: 400, y: 538, s: 22, ls: 6 });
       lay.labels.push({ t: "PASS LINE", x: 71, y: 300, s: 18, ls: 5, rot: -90 });
       lay.labels.push({ t: "DON'T PASS BAR", x: 380, y: 489, s: 15, ls: 3, pips: [6, 6], pipAt: { x: 500, y: 483 } });
@@ -205,9 +205,9 @@
       lay.puckOff = { x: 72, y: 346 };
       lay.dice = { x: 200, y: 324, w: 328, h: 86, size: 48 };
       lay.zones.push(z("dontpass", "dontpass", null, 40, 418, 360, 38, [], { band: true }));
-      lay.zones.push(z("dpodds", "dpodds", null, 400, 418, 128, 38, [{ t: "LAY ODDS", s: 9, dy: 12, lx: -34 }], { odds: true }));
+      lay.zones.push(z("dpodds", "dpodds", null, 400, 418, 128, 38, [{ t: "LAY ODDS", s: 9, dy: 12, lx: -22 }], { odds: true }));
       lay.zones.push(z("pass", "pass", null, 40, 462, 360, 52, [], { band: true }));
-      lay.zones.push(z("passodds", "passodds", null, 400, 462, 128, 52, [{ t: "ODDS", s: 11, dy: 14, lx: -40 }], { odds: true }));
+      lay.zones.push(z("passodds", "passodds", null, 400, 462, 128, 52, [{ t: "ODDS", s: 11, dy: 14, lx: -30 }], { odds: true }));
       lay.labels.push({ t: "DON'T PASS BAR", x: 170, y: 442, s: 13, ls: 2.5, pips: [6, 6], pipAt: { x: 290, y: 437 } });
       lay.labels.push({ t: "PASS LINE", x: 190, y: 495, s: 20, ls: 5 });
       lay.pos.pass = { x: 330, y: 496 }; lay.pos.passodds = { x: 484, y: 500 };
@@ -315,7 +315,7 @@
       var zn = lay.zones[i];
       o += '<g data-zone="' + zn.key + '" role="button" tabindex="0" aria-label="' + esc(zoneAria(zn, s)) + '">';
       o += zoneShape(zn, "hit", 'stroke="' + (zn.odds ? "none" : CREAM) + '" stroke-width="' + (zn.band ? 2.4 : 1.8) + '"');
-      if (zn.number) o += '<rect x="' + (zn.x + 5) + '" y="' + (zn.y + 5) + '" width="' + (zn.w - 10) + '" height="' + (zn.h - 10) + '" rx="5" fill="none" stroke="' + CREAM_DIM + '" stroke-width="0.8"/>';
+      if (zn.numbox) o += '<rect x="' + (zn.x + 5) + '" y="' + (zn.y + 5) + '" width="' + (zn.w - 10) + '" height="' + (zn.h - 10) + '" rx="5" fill="none" stroke="' + CREAM_DIM + '" stroke-width="0.8"/>';
       o += zoneLabel(zn);
       o += '</g>';
     }
@@ -394,7 +394,7 @@
     var s = app.s;
     if (!s) return "";
     var n = Object.keys(s.bets).length;
-    if (s.bankroll === 0 && n === 0) return "Out of chips. Reset your bankroll from the menu to keep playing.";
+    if (s.bankroll === 0 && n === 0) return "Out of chips. Tap Reset bankroll (under Session) to keep playing.";
     if (s.point) return "Point is " + s.point + ". Roll a " + s.point + " before a 7.";
     return n ? "Come-out roll. Puck is OFF." : "Come-out roll. Bet the Pass line (or Don't pass), then roll.";
   }

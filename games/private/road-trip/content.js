@@ -242,7 +242,7 @@
     "Dear diary, today I {verb} in {place}. A {animal} saw me and {verb} too. Then we shared a {noun}. Best day ever.",
     "Breaking news! A giant {noun} has landed in {place}. Scientists say it {verb} {number} times, then asked for a {animal}.",
     "Grandpa says when he was little, he walked {number} miles to {place} carrying a {noun}. A {animal} {verb} behind him the whole way.",
-    "If I were a {animal}, I would live in {place}, eat {number} {noun}s a day, and I would have {verb} all day long.",
+    "If I were a {animal}, I would live in {place} and eat {number} {noun}s a day. Last night I dreamed I {verb} all day long.",
     "The {animal} opened a shop in {place} that only sold {noun}s. On the first day, {number} customers {verb} in the line.",
     "At the big race, a {animal} {verb} past the finish line holding a {noun}. The prize was a trip to {place} for {number} days.",
     "Warning: do not feed the {animal} any {noun}s. Last time, it {verb} for {number} hours and had to be carried to {place}.",
@@ -253,12 +253,12 @@
     "The {animal} wanted to be an astronaut. It built a rocket from a {noun}, {verb} to {place}, and counted {number} stars.",
     "Today in {place}, the weather is cloudy with a chance of {noun}s. Expect {number} {animal}s to come inside after they {verb}.",
     "Once a {animal} tried to hide a {noun} in {place}. It {verb} every time someone walked by. It took {number} tries to stay quiet.",
-    "The mayor of {place} is a {animal}. Its first law: everyone must carry a {noun} and everyone must have {verb} at least once before Tuesday.",
+    "The mayor of {place} is a {animal}. Its first law: everyone must carry a {noun}. When the law passed, the whole town {verb}.",
     "I had a dream that my bed turned into a {noun}. It {verb} to {place}, where {number} {animal}s were having a tea party.",
     "At the talent show, a {animal} {verb} while balancing a {noun} on its nose. The judges flew in from {place} and gave it {number} points.",
-    "Lost: one {noun}. Last seen in {place} with a {animal}. If found, check whether it has {verb}. Reward: {number} hugs.",
+    "Lost: one {noun}. Last seen in {place} with a {animal}, which {verb} when it ran off. Reward: {number} hugs.",
     "The slowest {animal} in the world finally reached {place} after {number} years. It {verb}, picked up a {noun}, and headed home.",
-    "There is a secret club in {place}. To join, you must {verb} like a {animal}, bring a {noun}, and know the password, which is {number}."
+    "There is a secret club in {place}. To join, you must bring a {noun}, know the password, which is {number}, and prove you once {verb} like a {animal}."
   ];
 
   // ------------------------------------------------------------ riddles and jokes

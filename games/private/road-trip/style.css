@@ -118,10 +118,10 @@ h2 { font-size: 15px; margin-bottom: 10px; }
 .speak.on { border-color: var(--gold); background: var(--gold-soft); }
 
 /* bingo */
-.bgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.bgrid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .bcell { aspect-ratio: 1; min-height: 56px; border-radius: 12px; border: 1px solid var(--line2); background: linear-gradient(180deg, #FFFDF8, #F5EEDF); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px 2px; box-shadow: 0 1px 0 #fff inset, 0 4px 10px -8px rgba(84,62,38,.8); transition: transform .15s, background .15s; position: relative; }
 .bcell .em { font-size: 28px; line-height: 1; }
-.bcell .lb { font-size: 11px; line-height: 1.1; text-align: center; color: var(--muted); font-weight: 500; max-width: 100%; overflow: hidden; }
+.bcell .lb { font-size: 11px; line-height: 1.1; text-align: center; color: var(--muted); font-weight: 500; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; hyphens: auto; }
 .bcell.on { background: linear-gradient(180deg, #CBEAD6, #A9D9BA); border-color: var(--mint); color: #1F5A38; }
 .bcell.on .lb { color: #1F5A38; }
 .bcell.on::after { content: ""; position: absolute; inset: 4px; border-radius: 9px; border: 2px solid rgba(63,143,99,.55); pointer-events: none; }
@@ -131,6 +131,7 @@ h2 { font-size: 15px; margin-bottom: 10px; }
 @keyframes pop { 0% { transform: scale(.9); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
 .bcell.pop { animation: pop .3s ease-out; }
 @media (min-width: 480px) { .bcell .em { font-size: 34px; } .bcell .lb { font-size: 13px; } }
+@media (max-width: 420px) { .bcell { padding: 3px 2px; } .bcell .em { font-size: 22px; } .bcell .lb { font-size: 10.5px; } }
 
 /* I spy */
 .timerbar { height: 12px; border-radius: 999px; background: rgba(74,56,36,.08); overflow: hidden; margin: 8px 0; }

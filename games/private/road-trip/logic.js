@@ -262,7 +262,27 @@
       i++; last = m.index + m[0].length;
     }
     if (last < tpl.length) parts.push({ text: tpl.slice(last) });
+    // Light grammar for filled words: "a" becomes "an" before a vowel sound, and a
+    // template's "{noun}s" uses a proper plural (sandwiches, puppies, octopuses).
+    for (var k = 0; k < parts.length; k++) {
+      var p = parts[k], prev = parts[k - 1], nxt = parts[k + 1];
+      if (!p.slot || p.word === null) continue;
+      if (prev && prev.text !== undefined && /(^|\s)[Aa] $/.test(prev.text) && /^([aeio]|u(?!ni|se|ku))/i.test(p.word)) {
+        prev.text = prev.text.replace(/([Aa]) $/, "$1n ");
+      }
+      if (nxt && nxt.text !== undefined && /^s(?![a-z])/.test(nxt.text)) {
+        p.word = plural(p.word);
+        nxt.text = nxt.text.slice(1);
+      }
+    }
     return parts;
+  }
+  function plural(w) {
+    var irregular = { goose: "geese", moose: "moose", mouse: "mice", sheep: "sheep", fish: "fish", deer: "deer" };
+    if (irregular[w]) return irregular[w];
+    if (/(s|x|z|ch|sh)$/.test(w)) return w + "es";
+    if (/[^aeiou]y$/.test(w)) return w.slice(0, -1) + "ies";
+    return w + "s";
   }
   function storyText(st) {
     var words = []; for (var i = 0; i < st.slots.length; i++) words.push(st.filled[i]);

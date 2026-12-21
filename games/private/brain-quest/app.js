@@ -374,7 +374,7 @@
     $("resOwl").innerHTML = "";
     if (s.mode === "two") {
       var w = L.winner(s), lead = L.leaders(s);
-      $("resTitle").textContent = w < 0 ? "It is a tie!" : s.players[w].name + " wins!";
+      $("resTitle").textContent = w >= 0 ? s.players[w].name + " wins!" : lead.length < s.players.length ? lead.map(function (k) { return s.players[k].name; }).join(" and ") + " tie!" : "It is a tie!";
       html = s.players.map(function (p, k) {
         return '<div class="pline' + (lead.indexOf(k) >= 0 ? " win" : "") + '"><span class="av">' + p.emoji + "</span><span>" + esc(p.name) + " <small>" + levelName(p.level) + "</small></span><b>" + p.score + "</b><span>of " + L.questionsFor(s, k) + "</span></div>";
       }).join("");
@@ -513,6 +513,7 @@
       else startRun({ level: s.level, mode: "quiz", count: s.count });
     });
     document.addEventListener("keydown", function (ev) {
+      if (!$("modal").hidden) { if (ev.key === "Escape") $("modal").hidden = true; return; } // keys never answer behind a dialog
       if (app.screen !== "game" || !app.s) return;
       if (ev.key === "Enter" && app.s.picked !== null && document.activeElement !== $("nextBtn")) { onNext(); ev.preventDefault(); return; }
       var k = "1234".indexOf(ev.key) >= 0 ? "1234".indexOf(ev.key) : "abcdABCD".indexOf(ev.key) % 4;

@@ -182,8 +182,9 @@
       h += '</div><div class="entrybtns"><button class="btn" data-act="clear">Clear dice</button></div>';
       en.innerHTML = h;
     } else {
-      st.innerHTML = who + "tap an open box in your column, then pick the score";
       var bonusOk = p.scores[L.YAHTZEE] === 50;
+      st.innerHTML = who + "tap an open box in your column, then pick the score" +
+        (bonusOk ? ". Another Yahtzee? Tap the bonus first, then score a box" : "");
       en.innerHTML = '<div class="entrybtns"><button class="btn" data-act="bonus"' + (bonusOk ? "" : " disabled") + '>Yahtzee bonus +100' +
         (p.bonus ? " (" + p.bonus + ")" : "") + "</button></div>";
     }
@@ -234,6 +235,14 @@
     b.players.forEach(function (p, pi) { h += '<td class="' + (pi === c ? "cur" : "") + '">' + tots[pi].total + "</td>"; });
     h += "</tr></tbody>";
     $("rCard").innerHTML = h;
+    // With many players the table scrolls sideways: keep the current column in view.
+    var th = $("rCard").querySelector("th.cur"), wrap = $("rCard").parentNode;
+    if (th && wrap && wrap.scrollWidth > wrap.clientWidth) {
+      var stick = $("rCard").querySelector("th").offsetWidth;
+      var left = th.offsetLeft, right = left + th.offsetWidth;
+      if (left - stick < wrap.scrollLeft) wrap.scrollLeft = left - stick;
+      else if (right > wrap.scrollLeft + wrap.clientWidth) wrap.scrollLeft = right - wrap.clientWidth;
+    }
   }
 
   // ------------------------------------------------------------ input

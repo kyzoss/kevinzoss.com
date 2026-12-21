@@ -400,3 +400,15 @@ test("page contract: base href, noindex, relative assets, no em dash, no externa
   assert.ok(appSrc.includes("kz.road-trip.save.v1") && appSrc.includes("kz.road-trip.prefs.v1"));
   assert.ok(appSrc.includes("prefers-reduced-motion") && appSrc.includes("speechSynthesis"));
 });
+
+test("story fill: a/an and plurals read correctly, templates take past tense verbs", () => {
+  const txt = (tpl, words) => L.fillStory(tpl, words).map((p) => (p.text !== undefined ? p.text : p.word === null ? "____" : p.word)).join("");
+  assert.equal(txt("I waved a {noun} at a {animal}.", ["umbrella", "owl"]), "I waved an umbrella at an owl.");
+  assert.equal(txt("A {animal} met a {noun}.", ["elephant", "hula hoop"]), "An elephant met a hula hoop.");
+  assert.equal(txt("{number} {animal}s ate {noun}s.", ["two", "octopus", "sandwich"]), "two octopuses ate sandwiches.");
+  assert.equal(txt("{number} {animal}s.", ["six", "puppy"]), "six puppies.");
+  assert.equal(txt("{number} {animal}s.", ["six", "goose"]), "six geese.");
+  assert.equal(txt("{number} {animal}s.", ["six", null]), "six ____s.");
+  // every verb is past tense, so no template may need a base form or participle
+  C.STORIES.forEach((t) => assert.ok(!/(must|have|has|will|would|to) \{verb\}/.test(t), t));
+});

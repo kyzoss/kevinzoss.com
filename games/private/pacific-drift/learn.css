@@ -38,3 +38,5 @@ aside .row{gap:6px}aside button,#advance{flex:1;padding:0 6px;font-size:14px}
 .target.bend:after{left:94%}
 }
 @media(max-width:420px){main:not(.study) .brand{font-size:0;gap:0}#rec{font-size:11px}}
+@media(max-width:390px){header .row{gap:4px}.brand svg{width:26px}#games{padding:0 8px!important;letter-spacing:.6px!important}#rec{padding:0 7px;letter-spacing:.4px}#learn{padding:0 8px}}
+@media(max-width:340px){main:not(.study) .brand{display:none}}

@@ -366,7 +366,15 @@
 
   document.addEventListener("keydown", function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (!$("overlay").hidden) { if (e.key === "Escape" && !(state.g && state.g.over) && !window.YZReal.active()) closeOverlay(); return; }
+    if (!$("overlay").hidden) {
+      // Escape acts like the sheet's own "back" button, so it can never strand
+      // a hot-seat game behind a dismissed pass screen.
+      if (e.key === "Escape") {
+        var back = $("closeRules") || $("noNew") || $("cancelPick") || $("cancelEdit") || $("nNo");
+        if (back) back.click();
+      }
+      return;
+    }
     if ($("game").hidden) return;
     if (e.key === " " || e.key === "Enter") {
       if (e.target && e.target.closest && e.target.closest(".pot,#newBtn,#rulesBtn,a")) return;

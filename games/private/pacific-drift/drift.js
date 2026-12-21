@@ -30,6 +30,7 @@ for(let j=0;j<data.length;j+=4){let v=(r()-.5)*19*(1-j/data.length);for(let k=0;
 }
 function glow(i,f){hits[i]=[performance.now(),f];for(let j=0;j<16;j++)particles.push([i,f,performance.now(),Math.random()*90-45,Math.random()*90+15])}
 function frame(now){
+let pr=pad.getBoundingClientRect();if(Math.abs(pr.top+scrollY-box.top)>1||Math.abs(pr.height-box.height)>1||Math.abs(pr.width-box.width)>1)paint()
 g.drawImage(bg,0,0,W,H)
 let left=box.left+32,w=box.width-(W>600?64:32),dy=box.height/6
 for(let i=0;i<6;i++){

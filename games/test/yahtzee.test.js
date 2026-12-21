@@ -435,3 +435,10 @@ test("board: one to six players only matter via validBoard", () => {
   assert.equal(L.validBoard(L.newBoard(["A"])), true);
   assert.equal(L.validBoard(L.newBoard(["1", "2", "3", "4", "5", "6", "7"])), false);
 });
+
+test("board: first Yahtzee scored in the Yahtzee box is not reported as a Joker", () => {
+  const b = L.newBoard(["A"]);
+  const ev = L.boardEnterDice(b, [5, 5, 5, 5, 5], C.yahtzee);
+  assert.equal(ev.points, 50);
+  assert.equal(ev.joker, false);
+});

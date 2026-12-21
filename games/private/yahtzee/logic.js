@@ -489,11 +489,12 @@
     if (legalCategories(p, dice).indexOf(cat) < 0) throw new Error("illegal category " + cat);
     var pts = scoreFor(p, dice, cat);
     var bonus = isYahtzee(dice) && p.scores[YAHTZEE] === 50;
+    var joker = jokerApplies(p, dice); // before scoring: filling the Yahtzee box is not a Joker
     snap(b);
     p.scores[cat] = pts;
     if (bonus) p.bonus = (p.bonus || 0) + 1;
     boardRecalc(b);
-    return { player: p.name, cat: cat, points: pts, yahtzeeBonus: bonus, joker: jokerApplies(p, dice) };
+    return { player: p.name, cat: cat, points: pts, yahtzeeBonus: bonus, joker: joker };
   }
   // Edit (pts a valid number) or clear (pts null) any box on any player.
   function boardEdit(b, pi, cat, pts) {
