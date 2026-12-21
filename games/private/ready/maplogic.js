@@ -245,7 +245,13 @@
     (extra || []).forEach(function (e) { idx.push(e); });
     idx.forEach(function (e) {
       e.toks = tokens(e.name);
-      var k = KINDS[e.kind]; if (e.type === "poi" && k) e.toks = e.toks.concat(tokens(k.label));
+      var k = KINDS[e.kind];
+      if (e.type === "poi" && k) {
+        var lt = tokens(k.label);
+        // A place with no real name ("Hospital") is found by its kind, not boosted as a name match.
+        e.generic = e.toks.every(function (t) { return lt.indexOf(t) >= 0; });
+        e.toks = e.toks.concat(lt);
+      }
       if (e.alt) e.toks = e.toks.concat(tokens(e.alt));
       e.n = norm(e.name);
       e.tn = tokens(e.name).join(" ");
@@ -268,7 +274,7 @@
         if (!hit) ok = false; else score += hit;
       }
       if (!ok) continue;
-      if (e.n === qn || e.tn === qtn) score += 20; else if (e.n.indexOf(qn) === 0 || e.tn.indexOf(qtn) === 0) score += 8;
+      if (e.generic) { /* no name bonus */ } else if (e.n === qn || e.tn === qtn) score += 20; else if (e.n.indexOf(qn) === 0 || e.tn.indexOf(qtn) === 0) score += 8;
       score -= TYPE_RANK[e.type] * 0.5 + e.name.length * 0.01;
       if (near) { var dx = e.x - near[0], dy = e.y - near[1]; score -= Math.min(4, Math.sqrt(dx * dx + dy * dy) / 5000); }
       out.push({ e: e, score: score });

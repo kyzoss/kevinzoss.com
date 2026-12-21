@@ -8,7 +8,7 @@ functions, no dependencies, no build step.
 - `public/index.html` is the only public page: a passcode form.
 - `api/unlock.js` checks the passcode on the server (constant-time compare of
   SHA-256 digests) and sets a signed, `HttpOnly`, `Secure`, `SameSite=Lax`
-  cookie good for 30 days. Wrong guesses wait 700 ms before answering.
+  cookie good for a year. Wrong guesses wait 700 ms before answering.
 - The games live in `private/`, which is not in the public output directory.
   `/play/*` is rewritten to `api/g.js`, which serves a file only when the cookie
   verifies, and sends everyone else back to `/`. It blocks `..` paths and dotfiles.
@@ -68,7 +68,20 @@ torque, heavier blocks arrive later, and gusts start at 30 seconds.
 Difficulty was tuned against a scripted player, not people. Expect to adjust the
 constants at the top of `private/ballast/game.js` after a few real runs.
 
+## Offline (service worker)
+
+`public/sw.js` keeps every file under `private/` on a phone after one signed-in
+visit to the hub, which asks it to sync and shows "Ready offline" when done.
+`api/offline` lists the files with a hash per file, so a deploy only re-sends
+the files that changed. Online, pages and their scripts come from the network
+first (a deploy shows up on the next load); the saved copy answers offline, on a
+server error, or after a few seconds of waiting. Vercel `cleanUrls` redirects
+`x.html` to `x`, so the worker fetches pages in that form and finds a saved page
+under any of its names. Lock the room also deletes the saved games. Bump
+`SHELL` in `sw.js` when the files in `SHELL_FILES` change, and the `?v=` on
+`home.css` when it changes.
+
 ## Not built yet
 
-Server-verified leaderboard, Sign in with X, a service worker and install
-manifest, and a rendered trailer. The capture hook for the trailer is in place.
+Server-verified leaderboard, Sign in with X, and a rendered trailer. The capture
+hook for the trailer is in place.

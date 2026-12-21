@@ -200,3 +200,13 @@ test("the admin page is served, is noindex, and holds no data", async () => {
   assert.ok(!html.includes("boss key") && !html.includes("open sesame"));
   assert.ok(!html.includes(String.fromCharCode(8212)), "no em dash");
 });
+
+test("the admin page names every game folder", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const html = fs.readFileSync(path.join(__dirname, "..", "public", "admin.html"), "utf8");
+  const names = html.slice(html.indexOf("const NAMES"), html.indexOf("const EVENTS"));
+  for (const e of fs.readdirSync(path.join(__dirname, "..", "private"), { withFileTypes: true })) {
+    if (!e.isDirectory()) continue;
+    assert.ok(names.includes(`${e.name}:`) || names.includes(`"${e.name}":`), `NAMES is missing ${e.name}`);
+  }
+});

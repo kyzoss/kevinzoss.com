@@ -181,3 +181,13 @@ test("page wiring: vendored WebLLM, worker, storage keys, offline-safe cache, 35
   const vercel = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "vercel.json"), "utf8"));
   assert.ok((vercel.rewrites || []).some((r) => r.source === "/play/:a/:b/:c"));
 });
+
+test("ask: plain questions land on the card that answers them", () => {
+  const C = require("../private/ready/content.js"), L = require("../private/ready/logic.js"), A = require("../private/ready/asklogic.js");
+  const idx = L.buildIndex(C);
+  const top = (q) => A.askSearch(L, idx, q, 6)[0].route;
+  assert.equal(top("what do I do during an earthquake in bed"), "now/where", "earthquake is the topic of the whole guide, bed is the question");
+  assert.equal(top("how much water do we need"), "water/amounts");
+  assert.equal(top("smell gas after earthquake"), "home/gas");
+  assert.ok(A.askSearch(L, idx, "earthquake", 3).length, "earthquake alone still finds cards");
+});

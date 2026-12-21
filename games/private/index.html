@@ -26,7 +26,7 @@
 <meta name="twitter:description" content="Cards, dice and strategy games for the table. Members only." />
 <meta name="twitter:image" content="https://play.kevinzoss.com/og.png" />
 <link rel="preload" href="/fonts/marcellus.woff2" as="font" type="font/woff2" crossorigin />
-<link rel="stylesheet" href="/home.css?v=4" />
+<link rel="stylesheet" href="/home.css?v=5" />
 </head>
 <body>
 <div class="page">
@@ -76,8 +76,8 @@
       <p class="eyebrow section-lab">Be ready</p>
       <a class="menu-btn ready" href="/play/ready"><span class="gt-e">🧭</span><span><b>Ready</b><small>Earthquake and survival guide, offline map, ask anything</small></span></a>
       <div class="game-grid ready-grid">
-          <a class="game-tile" href="/play/ready/map.html"><span class="gt-e">🗺️</span><b>Offline map</b><small>Hospitals, water, GPS</small></a>
-          <a class="game-tile" href="/play/ready/ask.html"><span class="gt-e">💬</span><b>Ask</b><small>Answers with no internet</small></a>
+          <a class="game-tile" href="/play/ready/map"><span class="gt-e">🗺️</span><b>Offline map</b><small>Hospitals, water, GPS</small></a>
+          <a class="game-tile" href="/play/ready/ask"><span class="gt-e">💬</span><b>Ask</b><small>Answers with no internet</small></a>
       </div>
       <button class="share" id="share" type="button" data-invite="{{INVITE_URL}}"><span class="gt-e" aria-hidden="true">&#128279;</span><span><b>Invite someone</b><small>Share the link, it opens straight into the room</small></span></button>
       <p class="copied" id="copied" role="status" aria-live="polite"></p>
@@ -108,8 +108,10 @@
       if (navigator.onLine && reg.active) { off.textContent = "Saving games for offline play..."; reg.active.postMessage({ type: "sync" }); }
     }).catch(() => {});
   }
+  // Locking also removes the games saved for offline play, so a borrowed phone does not keep them.
   document.getElementById("out").onclick = () =>
-    fetch("/api/unlock", { method: "DELETE" }).finally(() => location.replace("/"));
+    Promise.resolve(window.caches ? caches.delete("kz-games") : 0).catch(() => {})
+      .then(() => fetch("/api/unlock", { method: "DELETE" })).finally(() => location.replace("/"));
 </script>
 </body>
 </html>

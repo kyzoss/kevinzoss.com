@@ -83,13 +83,16 @@
     return String(s == null ? "" : s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
       .replace(/[^a-z0-9]+/g, " ").trim();
   }
+  // The whole guide is about these, so they only steer a search when nothing else is asked.
+  var DOMAIN = { earthquake: 1, earthquakes: 1, quake: 1, emergency: 1, disaster: 1 };
   function keyTerms(q) {
-    var out = [];
-    norm(q).split(" ").forEach(function (w) {
+    var out = [], n = norm(q);
+    n.split(" ").forEach(function (w) {
       if (!w || STOPSET[w] || (w.length < 2 && !/\d/.test(w))) return;
       if (out.indexOf(w) < 0) out.push(w);
     });
-    return out;
+    var specific = out.filter(function (w) { return !DOMAIN[w]; });
+    return specific.length ? specific : out;
   }
 
   // Search with the hub's own search: all key words first, then each word on
@@ -106,6 +109,8 @@
       });
     }
     add(L.search(index, terms.join(" "), n * 2), 3);
+    // "How much water" is asking for an amount.
+    if (/\bhow (much|many)\b/.test(norm(q))) add(L.search(index, terms.concat("amount").join(" "), n * 2), 4);
     terms.forEach(function (t) {
       add(L.search(index, t, n * 2), 1);
       if (ALIAS[t] && ALIAS[t] !== t) add(L.search(index, ALIAS[t], n * 2), 1);

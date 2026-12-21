@@ -156,9 +156,13 @@ test("hub links use the slashless form that Vercel routes", () => {
 
 test("pages reached without .html (Vercel cleanUrls) are served", async () => {
   const cookie = cookieOf(await post("open sesame"));
-  for (const p of ["/play/ready/map", "/play/ready/ask", "/play/ready/map.html"]) {
+  for (const p of ["/play/ready/map", "/play/ready/ask"]) {
     const r = await fetch(base + p, { headers: { cookie }, redirect: "manual" });
     assert.equal(r.status, 200, p + " -> " + r.status);
     assert.match(r.headers.get("content-type"), /text\/html/, p);
   }
+  // Like Vercel, the .html form redirects to the clean one, keeping the query.
+  const r = await fetch(base + "/play/ready/map.html?near=hospital", { headers: { cookie }, redirect: "manual" });
+  assert.equal(r.status, 308);
+  assert.equal(r.headers.get("location"), "/play/ready/map?near=hospital");
 });

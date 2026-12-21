@@ -8,7 +8,7 @@
 <title>Admin · Play</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-<link rel="stylesheet" href="/home.css?v=1" />
+<link rel="stylesheet" href="/home.css?v=5" />
 <style>
   /* Dashboard-only styles. Palette and type come from home.css. */
   body { min-height: 100vh; }
@@ -128,7 +128,9 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const NAMES = { hub: "Hub", ballast: "Ballast", yahtzee: "Yahtzee", "spite-and-malice": "Spite and Malice", uno: "Uno", catan: "Settlers of Catan",
-    euchre: "Euchre", cribbage: "Cribbage", hearts: "Hearts", "gin-rummy": "Gin Rummy", backgammon: "Backgammon", bourre: "Bourré", guts: "Guts", stratego: "Stratego" };
+    euchre: "Euchre", cribbage: "Cribbage", hearts: "Hearts", "gin-rummy": "Gin Rummy", backgammon: "Backgammon", bourre: "Bourré", guts: "Guts", stratego: "Stratego",
+    "pacific-drift": "Pacific Drift", dominoes: "Dominoes", "mexican-train": "Mexican Train", craps: "Craps", "brain-quest": "Brain Quest",
+    "starship-catan": "Starship Catan", pictionary: "Pictionary", vine: "Passionfruit Wall", "road-trip": "Road Trip", ready: "Ready" };
   const EVENTS = { unlock_ok: ["Unlocked", "good"], unlock_fail: ["Wrong passcode", "bad"], open: ["Opened", ""], lock: ["Locked", ""], admin_ok: ["Admin sign-in", "good"], admin_fail: ["Admin wrong passcode", "bad"] };
   const DEVICES = { phone: "Phone", tablet: "Tablet", desktop: "Desktop", unknown: "Unknown" };
   const nf = new Intl.NumberFormat();

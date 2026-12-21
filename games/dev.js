@@ -29,6 +29,9 @@ function createServer() {
       req.body = body; req.query = Object.fromEntries(url.searchParams);
       Promise.resolve(apis[url.pathname](req, res)).catch((e) => { res.statusCode = 500; res.end(String(e)); });
     });
+    // cleanUrls, as Vercel does it: /x.html and /x/index.html redirect to /x.
+    const clean = cleanUrlRedirect(url.pathname);
+    if (clean) { res.statusCode = 308; res.setHeader("Location", clean + url.search); return res.end(); }
     const rewritten = applyRewrites(require("./vercel.json").rewrites || [], url.pathname);
     if (rewritten && rewritten.pathname === "/api/g") {
       req.query = rewritten.query;
@@ -47,12 +50,17 @@ function createServer() {
     fs.createReadStream(file).pipe(res);
   });
 }
+function cleanUrlRedirect(pathname) {
+  if (!require("./vercel.json").cleanUrls || !pathname.endsWith(".html")) return null;
+  const bare = pathname.replace(/(\/index)?\.html$/, "");
+  return bare || "/";
+}
 function collect(req, cb) {
   let raw = "";
   req.on("data", (d) => (raw += d));
   req.on("end", () => { try { cb(raw ? JSON.parse(raw) : {}); } catch { cb({}); } });
 }
-module.exports = { createServer };
+module.exports = { createServer, cleanUrlRedirect };
 if (require.main === module) {
   const port = Number(process.argv[2]) || 3000;
   createServer().listen(port, () => console.log(`games dev on http://localhost:${port}`));

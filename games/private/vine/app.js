@@ -91,8 +91,8 @@
   function renderMode() {
     var m = $("mode");
     var msgs = {
-      local: "No database configured: entries are kept on this phone only (kz.vine.local.v1).",
-      offline: "Offline or the server did not answer. Showing the cached journal; new entries will need a connection.",
+      local: "No database is set up yet, so entries are kept on this phone only.",
+      offline: "Offline or the server did not answer. Showing the saved journal; new entries stay on this phone.",
       unauthed: "Signed out. Go back to the games page and enter the passcode.",
     };
     m.hidden = !msgs[state.mode];

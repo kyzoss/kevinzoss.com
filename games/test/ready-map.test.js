@@ -229,3 +229,17 @@ test("no em dash, no web addresses, no external requests in map files", () => {
     assert.deepEqual(urls, [], "web address in " + path.basename(f));
   }
 });
+
+test("search: a place named only by its kind does not outrank a nearer named one", () => {
+  const near = [M.encLon(-118.4165), M.encLat(33.9192)];
+  const data = { poi: [
+    ["hospital", "Hospital", M.encLon(-115.1), M.encLat(36.2)],
+    ["hospital", "Near Hospital", M.encLon(-118.41), M.encLat(33.92)],
+    ["hospital", "Hospital", M.encLon(-118.405), M.encLat(33.921)],
+  ], places: [] };
+  const idx = M.buildSearchIndex(data, []);
+  const r = M.search(idx, "hospital", 3, near);
+  assert.notDeepEqual([r[0].x, r[0].y], [data.poi[0][2], data.poi[0][3]], "the far unnamed one is not first");
+  assert.deepEqual(r.slice(-1).map((e) => e.x), [data.poi[0][2]], "the far one is last");
+  assert.equal(M.search(idx, "near hospital", 1, near)[0].name, "Near Hospital");
+});
