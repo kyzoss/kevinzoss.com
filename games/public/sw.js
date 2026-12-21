@@ -76,7 +76,9 @@ async function networkFirst(req, key, timeoutMs) {
     return res;
   } catch (err) {
     clearTimeout(t);
-    const hit = await fromCache(key);
+    // /play/ready/map (cleanUrls) is stored as /play/ready/map.html.
+    const bare = new URL(req.url).pathname.replace(/\/$/, "");
+    const hit = (await fromCache(key)) || (await fromCache(bare + ".html"));
     if (hit) return hit;
     throw err;
   }

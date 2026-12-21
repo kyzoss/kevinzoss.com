@@ -153,3 +153,12 @@ test("hub links use the slashless form that Vercel routes", () => {
   assert.ok(links.length >= 6, "found game links");
   for (const l of links) assert.ok(!l.endsWith("/"), `${l} should not end with a slash`);
 });
+
+test("pages reached without .html (Vercel cleanUrls) are served", async () => {
+  const cookie = cookieOf(await post("open sesame"));
+  for (const p of ["/play/ready/map", "/play/ready/ask", "/play/ready/map.html"]) {
+    const r = await fetch(base + p, { headers: { cookie }, redirect: "manual" });
+    assert.equal(r.status, 200, p + " -> " + r.status);
+    assert.match(r.headers.get("content-type"), /text\/html/, p);
+  }
+});

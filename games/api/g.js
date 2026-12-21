@@ -47,6 +47,11 @@ module.exports = async function handler(req, res) {
   if (!file) { console.error("g.js 404 unresolved", JSON.stringify({ p: req.query && req.query.p, url: req.url })); res.statusCode = 404; res.setHeader("Content-Type", "text/plain; charset=utf-8"); return res.end("Not found"); }
   let st = null;
   try { st = fs.statSync(file); } catch {}
+  // cleanUrls on Vercel turns /play/ready/map.html into /play/ready/map, so a
+  // name without an extension may be a page: serve <name>.html.
+  if (!st && !path.extname(file)) {
+    try { st = fs.statSync(file + ".html"); file += ".html"; } catch { st = null; }
+  }
   // A folder serves its index.html. No redirects: the games set <base href>, so
   // their relative URLs resolve the same with or without a trailing slash.
   if (st && st.isDirectory()) {
