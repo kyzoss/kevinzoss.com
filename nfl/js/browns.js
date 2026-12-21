@@ -145,10 +145,28 @@ export async function fetchGameStats(eventId, abbr = "CLE") {
  * scored" forever.
  */
 export async function fetchGameLines(eventId, abbr = "CLE") {
-  const res = await fetch(`${SITE}/summary?event=${encodeURIComponent(eventId)}`, { cache: "no-store" });
-  if (!res.ok) throw new Error(`ESPN boxscore responded ${res.status}`);
-  const data = await res.json();
-  return { lines: parseBoxscore(data, abbr), shape: describeBoxscore(data, abbr) };
+  // First from the app's own site (api/brown.js fetches ESPN on the server and
+  // sends back a few KB); ESPN directly only if that is not there -- the old
+  // kevinzoss.com/nfl/ copy has no server -- or fails. Twice a finished game's
+  // box score never reached the board from any phone reading ESPN directly.
+  let data = null, via = "ESPN", first = "";
+  try {
+    if (typeof location !== "undefined" && location.protocol === "https:") {
+      const r = await fetch(new URL(`api/brown?event=${encodeURIComponent(eventId)}`, location.href).href, { cache: "no-store" });
+      const type = r.headers.get("content-type") || "";
+      if (r.ok && type.includes("json")) { data = await r.json(); via = "this site"; }
+      else first = `site ${r.status}`;
+    }
+  } catch (e) { first = `site: ${e.message || e}`; }
+  if (!data?.boxscore) {
+    let res;
+    try { res = await fetch(`${SITE}/summary?event=${encodeURIComponent(eventId)}`, { cache: "no-store" }); }
+    catch (e) { throw new Error(`${first ? first + "; " : ""}ESPN: ${e.message || e}`); }
+    if (!res.ok) throw new Error(`${first ? first + "; " : ""}ESPN boxscore responded ${res.status}`);
+    data = await res.json();
+    via = "ESPN";
+  }
+  return { lines: parseBoxscore(data, abbr), shape: describeBoxscore(data, abbr), via };
 }
 
 /** Split out so the mapping can be tested without the network. */
