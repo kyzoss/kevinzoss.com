@@ -76,6 +76,10 @@ window.POOL_CONFIG = {
   brownOfWeek: {
     perPlayer: 1,        // each player puts in this much, every week
     roundWeeks: 4,       // how long a player stays spent
+    // A week's pot pays only once its box score has been read after the final
+    // whistle (brownFinal). Browns games before this date predate that mark and
+    // count as read; from week 13 of 2026 on, and every later season, none do.
+    markedSince: "2026-12-01",
     // What you may draft. No quarterback: one man throws for the whole team, so
     // the QB is not a choice between Browns, he is the choice, every week.
     positions: ["RB", "WR", "TE", "K"],

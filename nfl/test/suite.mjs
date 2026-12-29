@@ -762,8 +762,15 @@ console.log("— brown of the week");
   eq("but nobody has won yet", [midRow.winners, midRow.payouts, midRow.settled], [[], {}, false]);
   eq("and the money tab pays nothing yet", SC.ledger(mid, cfg).totals.kz.brownWon, 0);
   // final on the scoreboard, but the box score is still the last live read
-  const unread = JSON.parse(JSON.stringify(t)); unread.weeks = { 99: { ...unread.weeks[1], brownFinal: false } };
+  const unread = JSON.parse(JSON.stringify(t)); unread.weeks = { 99: { ...unread.weeks[1], games: [g("CLE","BAL",-3,20,17,"2026-12-20T18:00:00Z")], brownFinal: false } };
   eq("a final game pays only once its box score is read after the final", SC.brownOfWeek(unread, { ...cfg, weeks: 99 }).rows[99].payouts, {});
+  // From week 13 on, a mid-game box score never pays, however old the week gets.
+  const dec = (w) => ({ ...w, games: [g("CLE","BAL",-3,20,17,"2026-12-06T18:00:00Z")], brownFinal: false });
+  const stale = JSON.parse(JSON.stringify(t)); stale.weeks = { 13: dec(stale.weeks[1]) };
+  eq("week 13 without a post-game read stays unpaid, even weeks later", SC.brownOfWeek(stale, cfg).rows[13].payouts, {});
+  const early = JSON.parse(JSON.stringify(t)); early.weeks = { 2: { ...early.weeks[1], brownFinal: false } };
+  eq("a game from before the mark existed settles from what it holds", Object.keys(SC.brownOfWeek(early, cfg).rows[2].payouts).length > 0, true);
+
   // whole units, remainder thrown away toward zero
   eq("-3 rushing yards is 0, not -1", SC.scoreBrownLine({ rushYards: -3 }, cfg).total, 0);
   eq("-6 rushing yards is -1", SC.scoreBrownLine({ rushYards: -6 }, cfg).total, -1);
@@ -788,6 +795,21 @@ console.log("— side bet");
   st.sideBet.predictions.hz = { wins: 9, losses: 8, points: 391 }; // tie on wins, closer on points
   const bet2 = SC.sideBet(st, cfg);
   eq("points scored breaks the tie", bet2.winners, ["hz"]);
+}
+{ // closest either way: a guess OVER the record leads and wins the same as one under
+  const st = blank();
+  st.sideBet.predictions = { jv:{wins:9,losses:8}, az:{wins:6,losses:11,points:282} };
+  st.sideBet.actual = null;
+  st.weeks[1] = { games: Array.from({ length: 15 }, (_, i) => g(i < 8 ? "CLE" : "AAA", i < 8 ? "BBB" : "CLE", -3, 20, 10, `2026-09-${String(13 + i).padStart(2, "0")}T17:00:00Z`)), picks: {}, lms: {} };
+  const live = SC.sideBet(st, cfg);
+  eq("8-7 so far", [live.actual.w, live.actual.l], [8, 7]);
+  eq("a guess of 9 (over) leads a guess of 6 (under)", live.leaders, ["jv"]);
+  eq("9 is still in reach, 6 is already passed", live.ranked.map((r) => r.reach), ["in", "passed"]);
+  st.sideBet.actual = { w: 9, l: 8, t: 0, pf: 300 };
+  eq("and the over guess takes the pot", SC.sideBet(st, cfg).winners, ["jv"]);
+  eq("no leading badge once it is settled", SC.sideBet(st, cfg).leaders, []);
+  st.sideBet.predictions = { jv:{wins:10,losses:7,points:290}, az:{wins:8,losses:9,points:330} };
+  eq("one over and one under by the same is a tie, broken on points", SC.sideBet(st, cfg).winners, ["jv"]);
 }
 { // the guesses close when the Browns first play, and stay closed
   const st = blank();

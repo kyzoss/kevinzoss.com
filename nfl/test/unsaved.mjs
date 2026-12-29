@@ -279,5 +279,26 @@ eq("one save at a time", maxInFlight, 1);
 eq("and the latest tap is what the board has", board.state.weeks[15].picks.kz, { "NYJ@ARI": "away", "NE@KC": "away" });
 globalThis.fetch = realFetch;
 
+console.log("— Dec 27: live scores and box scores reach the board through read-first saves");
+legacy = true;
+disk.clear();
+const cleG = (st, a, h, clock) => ({ id: "CLE@BAL", away: "CLE", home: "BAL", status: st, awayScore: a, homeScore: h, clock, espnId: "401873149" });
+board = { state: base(90_000, { 16: { games: [cleG("in", 6, 7, "12:02 - 2nd")], picks: {}, lms: {},
+  brownStats: { p1: { receptions: 2, recYards: 20 } } } }), updatedAt: 90_000 };
+({ S, poll } = await openApp("kz"));
+S.update((d) => { d.weeks[16].games = [cleG("in", 13, 10, "5:00 - 3rd")]; });   // the score poll
+await wait(); await wait();
+eq("the board gets the later live score", [board.state.weeks[16].games[0].awayScore, board.state.weeks[16].games[0].homeScore], [13, 10]);
+S.update((d) => { d.weeks[16].brownStats = { p1: { receptions: 5, recYards: 60, recTD: 1 } }; });   // a later live box score
+await wait(); await wait();
+eq("and the later live box score", board.state.weeks[16].brownStats.p1, { receptions: 5, recYards: 60, recTD: 1 });
+S.update((d) => { d.weeks[16].games = [cleG("post", 20, 23, "Final/OT")]; d.weeks[16].brownStats = { p1: { receptions: 7, recYards: 88, recTD: 1 } }; d.weeks[16].brownFinal = true;
+  d.weeks[16].brownTry = { at: Date.now(), what: "read 1 players via this site" }; });
+await wait(); await wait();
+eq("and the final box score, marked final", [board.state.weeks[16].brownStats.p1.receptions, board.state.weeks[16].brownFinal], [7, true]);
+eq("and the note of how it was read", board.state.weeks[16].brownTry?.what, "read 1 players via this site");
+eq("the game is final on the board", board.state.weeks[16].games[0].status, "post");
+legacy = false;
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

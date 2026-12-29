@@ -17,7 +17,7 @@ const seed={v:1,season:2026,
   players:[{id:'az',name:'Andrew',short:'AZ',color:'#4CC9F0'},{id:'kz',name:'Kevin',short:'KZ',color:'#FF9F1C'},
            {id:'jv',name:'Jim',short:'JV',color:'#B388FF'},{id:'hz',name:'Howard',short:'HZ',color:'#A3E635'}],
   brownsRoster: roster,
-  weeks:{1:{games:[{...g('CLE','JAX',-6,'2026-09-13T17:00Z','in',17,17),clock:'1:02 - 4th'}],
+  weeks:{14:{games:[{...g('CLE','JAX',-6,'2026-12-13T18:00Z','in',17,17),clock:'1:02 - 4th'}],
     picks:{},lms:{},dupPrefs:{},brown:{kz:'2',az:'3',jv:'4',hz:'5'},brownStats:{'2':{rushYards:60},'3':{receptions:2,recYards:20}}}},
   sideBet:{predictions:{},actual:null},adjustments:[],updatedAt:1};
 
@@ -34,9 +34,9 @@ const summary={boxscore:{players:[{team:{abbreviation:'CLE'},statistics:[
    labels:['FG','PCT','LONG','XP','PTS'],athletes:[{athlete:{id:'5'},stats:['1/2','50.0','41','2/2','5']}]},
 ]}]}};
 
-const AT=Date.parse('2026-09-14T11:20:00Z');   // 3:20 AM Pacific Monday
-const ev={id:'401',date:'2026-09-13T17:00Z',status:{type:{state:'post',completed:true,shortDetail:'Final'}},
-  competitions:[{date:'2026-09-13T17:00Z',competitors:[
+const AT=Date.parse('2026-12-14T11:20:00Z');   // 3:20 AM Pacific Monday
+const ev={id:'401',date:'2026-12-13T18:00Z',status:{type:{state:'post',completed:true,shortDetail:'Final'}},
+  competitions:[{date:'2026-12-13T18:00Z',competitors:[
     {homeAway:'home',score:'17',team:{abbreviation:'JAX'}},
     {homeAway:'away',score:'24',team:{abbreviation:'CLE'}}]}]};
 let summaryCalls=0, boards=0;
@@ -54,7 +54,7 @@ await c.route('**site.api.espn.com/**', async route=>{
     // the first read is mid-game: Judkins without his late touchdown
     const body = summaryCalls === 1 ? JSON.parse(JSON.stringify(summary).replace('["18","87","4.8","1","24"]','["16","61","3.8","0","24"]')) : summary;
     return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)}); }
-  if (u.includes('scoreboard') && u.includes('week=1')) {
+  if (u.includes('scoreboard') && u.includes('week=14')) {
     // a little latency, as the real one has: the race is the box score check
     // running before this answer lands
     boards++; await new Promise(r=>setTimeout(r,300));
@@ -73,7 +73,7 @@ await c.addInitScript(([s,t])=>{ localStorage.setItem('pickem:me','kz');
   const R=Date; class D extends R{constructor(...a){super(...(a.length?a:[t]));} static now(){return t;}} window.Date=D; },[JSON.stringify(seed),AT]);
 const p=await c.newPage(); p.on('console',m=>{ if(m.text().startsWith('BROWNREAD')) console.log(m.text().replace(/https?:[^ )]*\//g,'')); }); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
 await p.goto('https://kevinzoss.com/nfl/'); await p.waitForTimeout(3000);
-const st = await p.evaluate(() => JSON.parse(localStorage.getItem('pickem:2026')).weeks[1]);
+const st = await p.evaluate(() => JSON.parse(localStorage.getItem('pickem:2026')).weeks[14]);
 console.log('scoreboard pulled      :', boards ? 'yes' : 'NO');
 console.log('game now               :', st.games.map(x=>`${x.id} ${x.status} ${x.awayScore}-${x.homeScore}`).join(', '));
 console.log('box score read         :', summaryCalls ? `yes (${summaryCalls})` : 'NO -- read before the scores landed, never again');

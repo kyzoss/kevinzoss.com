@@ -1,10 +1,10 @@
-import * as S from "./store.js?v=c5e7315f";
-import * as SC from "./scoring.js?v=c5e7315f";
-import { TEAMS, teamLogo, logoAttrs, teamColor, teamName } from "./teams.js?v=c5e7315f";
-import { fetchWeek } from "./espn.js?v=c5e7315f";
+import * as S from "./store.js?v=15805195";
+import * as SC from "./scoring.js?v=15805195";
+import { TEAMS, teamLogo, logoAttrs, teamColor, teamName } from "./teams.js?v=15805195";
+import { fetchWeek } from "./espn.js?v=15805195";
 import * as BR from "./browns.js?v=dev";
-import { fetchSpreads } from "./odds.js?v=c5e7315f";
-import { esc, fmtKick, fmtDayHeading, dayKey, fmtRange, toast, openModal, closeModal, modalOpen, modalHead, icon } from "./ui.js?v=c5e7315f";
+import { fetchSpreads } from "./odds.js?v=15805195";
+import { esc, fmtKick, fmtDayHeading, dayKey, fmtRange, toast, openModal, closeModal, modalOpen, modalHead, icon } from "./ui.js?v=15805195";
 
 const cfg = window.POOL_CONFIG;
 const app = document.getElementById("app");
@@ -331,13 +331,12 @@ function deviceTag() {
   return `${me() || "?"} · ${kind} ${app}`;
 }
 
-/**
- * Has this week's box score been read since the game ended? Marked on the board
- * so one phone's read serves all four. Weeks before last week predate the mark
- * and are taken as read, or every phone would fetch the whole season again.
- */
+/** Has this week's box score been read since the game ended? Marked on the board so one phone's read serves all four. */
 function brownSettledRead(state, week) {
-  return Boolean(state.weeks?.[week]?.brownFinal) || week < currentWeek() - 1;
+  // Only a real post-game read counts, and phones keep chasing until one
+  // lands. A rolling "older than last week" exemption used to let a mid-game
+  // box score stand -- and pay -- once nine days had passed.
+  return Boolean(state.weeks?.[week]?.brownFinal) || SC.premark(BR.brownsGame(state, week, cfg.sideBet?.team || "CLE"), cfg);
 }
 
 let pollTimer = null;
@@ -1261,8 +1260,8 @@ function renderSideBet(state) {
     const pay = bet.payouts[p.id];
     const mine = p.id === pid;
     return `<div class="pred ${mine ? "pred--me" : ""}" style="--c:${esc(p.color)}">${avatar(p.id, "avatar--lg")}
-      <div class="pred__big">${pr ? `${pr.wins}-${pr.losses ?? (17 - pr.wins)}${pr.points != null ? ` <span class="mute" style="font-size:11px">· ${pr.points} pts</span>` : ""}` : `<span class="mute">No guess</span>`}<small>${esc(p.name)}${mine ? " · you" : ""}${r && bet.actual ? ` · off by ${r.winDiff} win${r.winDiff === 1 ? "" : "s"}` : ""}</small></div>
-      <div style="display:grid;gap:4px;justify-items:end">${pay ? `<span class="badge badge--money">${SC.money(pay)}</span>` : bet.winners.includes(p.id) ? `<span class="badge badge--win">Winner</span>` : ""}${canEdit ? `<button class="btn btn--sm btn--px ${pr ? "" : "btn--primary"}" data-action="bet-edit" data-id="${esc(p.id)}">${pr ? "Edit my guess" : "Make my guess"}</button>` : ""}</div></div>`;
+      <div class="pred__big">${pr ? `${pr.wins}-${pr.losses ?? (17 - pr.wins)}${pr.points != null ? ` <span class="mute" style="font-size:11px">· ${pr.points} pts</span>` : ""}` : `<span class="mute">No guess</span>`}<small>${esc(p.name)}${mine ? " · you" : ""}${r && bet.actual ? ` · off by ${r.winDiff} win${r.winDiff === 1 ? "" : "s"}${bet.settled ? "" : ` today · ${r.reach === "in" ? "still in reach" : r.reach === "passed" ? "already passed" : "out of reach"}`}` : ""}</small></div>
+      <div style="display:grid;gap:4px;justify-items:end">${pay ? `<span class="badge badge--money">${SC.money(pay)}</span>` : bet.winners.includes(p.id) ? `<span class="badge badge--win">Winner</span>` : bet.leaders?.includes(p.id) ? `<span class="badge badge--win">Leading</span>` : ""}${canEdit ? `<button class="btn btn--sm btn--px ${pr ? "" : "btn--primary"}" data-action="bet-edit" data-id="${esc(p.id)}">${pr ? "Edit my guess" : "Make my guess"}</button>` : ""}</div></div>`;
   }).join("");
 
   const a = bet.actual;
@@ -1270,7 +1269,7 @@ function renderSideBet(state) {
     : locked ? "Guesses are final — nobody can change one now, the commissioner included. This updates as games go final."
     : firstGame ? `Guesses open until ${esc(teamName(team))} kick off — ${esc(fmtKick(firstGame.kickoff))}.`
     : "Guesses open until their first game.";
-  return `<section class="section" style="margin-top:6px"><div class="section__head"><h2 class="section__title">${esc(cfg.sideBet.label)} · ${SC.money(SC.sideBetPot(state, cfg))}</h2><span class="section__sub">${SC.money(cfg.sideBet.perPlayer ?? 0)} each, one guess before the ${esc(teamName(team))} first play. Closest record wins; points scored breaks ties.</span></div>
+  return `<section class="section" style="margin-top:6px"><div class="section__head"><h2 class="section__title">${esc(cfg.sideBet.label)} · ${SC.money(SC.sideBetPot(state, cfg))}</h2><span class="section__sub">${SC.money(cfg.sideBet.perPlayer ?? 0)} each, one guess before the ${esc(teamName(team))} first play. Closest record wins, over or under; points scored breaks ties.</span></div>
 
     <div class="card actual">
       <span class="actual__mark">${esc(team)}</span>

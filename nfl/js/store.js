@@ -536,7 +536,14 @@ function laterGames(local, board) {
   return board.map((g) => {
     const l = mineById.get(g.id);
     if (!l) return g;
-    const pick = (STAGE[l.status] ?? 0) > (STAGE[g.status] ?? 0) ? { ...l } : { ...g };
+    // Further along wins: a later stage, and within a live game the higher
+    // score (scores only go up). The board's copy used to win every tie of
+    // stage, so each save -- which reads the board first -- put the board's
+    // stale live score back over the one this phone had just fetched: on Dec 27
+    // the Browns game sat at 6-7 in the second quarter on the board all game.
+    const sl = STAGE[l.status] ?? 0, sg = STAGE[g.status] ?? 0;
+    const total = (x) => Number(x.homeScore || 0) + Number(x.awayScore || 0);
+    const pick = sl > sg || (sl === sg && l.status === "in" && total(l) > total(g)) ? { ...l } : { ...g };
     // and the newer line, whichever copy has it
     const newer = (l.lineAt || 0) > (g.lineAt || 0) ? l : g;
     if (!pick.manualSpread) { pick.spread = newer.spread; pick.book = newer.book; pick.lineAt = newer.lineAt; }
@@ -559,10 +566,18 @@ function adopt(incoming) {
     if (dropped.length) into.dropped = dropped;
     if ((w.games || []).length > (into.games || []).length) into.games = w.games;
     else if ((w.games || []).length === (into.games || []).length) into.games = laterGames(w.games || [], into.games || []);
-    // A box score read after the final is never replaced by one that was not.
-    if (w.brownFinal && !into.brownFinal && Object.keys(w.brownStats || {}).length) {
+    // A box score read after the final is never replaced by one that was not;
+    // otherwise the fuller one wins, since a box score only grows during a
+    // game. The board's copy used to win whenever it had any, so a phone's
+    // fresher live read -- and on Dec 27 its final one -- was thrown away on
+    // the way out and the board kept a second-quarter box score all evening.
+    const wStats = Object.keys(w.brownStats || {}).length;
+    if (w.brownFinal && !into.brownFinal && wStats) {
       into.brownStats = w.brownStats; into.brownFinal = true;
+    } else if (wStats && Boolean(w.brownFinal) === Boolean(into.brownFinal) && boxVolume(w.brownStats) > boxVolume(into.brownStats)) {
+      into.brownStats = w.brownStats;
     }
+    if (w.brownTry && (w.brownTry.at || 0) > (into.brownTry?.at || 0)) into.brownTry = w.brownTry;
     // The box score belongs to the table, not to a player, so it used to be
     // dropped here along with everything else that was not "mine". A save
     // refused as stale then threw away a box score this phone had just read.
@@ -604,6 +619,13 @@ function adopt(incoming) {
   }
   for (const w of Object.values(next.weeks)) dropGames(w);
   applyRemote(next);
+}
+
+/** How much a box score holds: every stat on every line, added up. */
+function boxVolume(stats) {
+  let n = 0;
+  for (const line of Object.values(stats || {})) for (const v of Object.values(line || {})) n += Math.abs(Number(v) || 0);
+  return n;
 }
 
 /** Take a dropped game out of a week, and everybody's pick on it. */

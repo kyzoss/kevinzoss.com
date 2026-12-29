@@ -692,10 +692,20 @@ export function sideBet(state, cfg) {
     .filter((p) => predictions[p.id] && predictions[p.id].wins != null)
     .map((p) => {
       const pr = predictions[p.id];
-      return { id: p.id, winDiff: Math.abs(pr.wins - actual.w), ptsDiff: pr.points != null && actual.pf != null ? Math.abs(pr.points - actual.pf) : Infinity };
+      // Closest either way: a guess over the record counts the same as one
+      // under it (Kevin's rule -- this is not "closest without going over").
+      // `reach` says whether the record can still end exactly on the guess.
+      const left = Math.max(0, (Number(cfg.sideBet?.games) || 17) - (actual.w + actual.l + (actual.t || 0)));
+      const reach = pr.wins < actual.w ? "passed" : pr.wins > actual.w + left ? "out" : "in";
+      return { id: p.id, winDiff: Math.abs(pr.wins - actual.w), ptsDiff: pr.points != null && actual.pf != null ? Math.abs(pr.points - actual.pf) : Infinity, reach, left };
     })
     .sort((a, b) => a.winDiff - b.winDiff || a.ptsDiff - b.ptsDiff);
   result.ranked = ranked;
+  // Who would win if the season ended today, over or under, shown while it runs.
+  if (ranked.length && !settled) {
+    const top = ranked[0];
+    result.leaders = ranked.filter((r) => r.winDiff === top.winDiff && r.ptsDiff === top.ptsDiff).map((r) => r.id);
+  } else result.leaders = [];
   if (ranked.length && settled) {
     const top = ranked[0];
     const winners = ranked.filter((r) => r.winDiff === top.winDiff && r.ptsDiff === top.ptsDiff).map((r) => r.id);
@@ -806,6 +816,12 @@ export function brownWeekly(state, cfg) {
   return (Number(cfg.brownOfWeek?.perPlayer) || 0) * state.players.length;
 }
 
+/** A Browns game from before the post-game mark existed: its box score counts as read. */
+export function premark(game, cfg) {
+  const since = Date.parse(cfg.brownOfWeek?.markedSince || "");
+  return Boolean(game?.kickoff && Number.isFinite(since) && Date.parse(game.kickoff) < since);
+}
+
 /**
  * The whole game, week by week: what everyone picked, what it scored, who took
  * the week and for how much. The pot pays weekly and a tie splits it. The one
@@ -856,7 +872,10 @@ export function brownOfWeek(state, cfg) {
     const game = (wk.games || []).find((g) => g.home === team || g.away === team);
     // ...and for the box score read after it ended (brownFinal), so the last
     // live read never pays. Weeks before last week predate that mark.
-    const settled = anyScored && Boolean(game && isFinal(game)) && Boolean(wk.brownFinal || w < weekAt(Date.now(), cfg) - 1);
+    // Only games from before the mark existed are exempt, by date. A rolling
+    // "older than last week" exemption used to start paying a mid-game box
+    // score nine days after a post-game read failed.
+    const settled = anyScored && Boolean(game && isFinal(game)) && Boolean(wk.brownFinal || premark(game, cfg));
     const winners = settled ? leaders : [];
     const payouts = {};
     const leftover = winners.length ? splitAmong(payouts, winners, weekPot) : 0;
